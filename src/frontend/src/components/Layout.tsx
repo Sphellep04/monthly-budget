@@ -1,6 +1,7 @@
 import { Outlet } from "@tanstack/react-router";
 import { MobileTabBar } from "./MobileTabBar";
 import { PageErrorBoundary } from "./PageErrorBoundary";
+import { SectionTabs } from "./SectionTabs";
 import { Sidebar } from "./Sidebar";
 
 export function Layout() {
@@ -15,6 +16,7 @@ export function Layout() {
             safe-area-inset-bottom padding, so page content never sits
             underneath it. */}
         <main className="flex-1 overflow-auto print:overflow-visible animate-page-enter pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[calc(env(safe-area-inset-bottom,0px)+4rem)] md:pb-0">
+          <SectionTabs />
           <div className="page-enter">
             <PageErrorBoundary>
               <Outlet />

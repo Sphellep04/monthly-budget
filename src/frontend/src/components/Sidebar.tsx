@@ -3,99 +3,11 @@ import { cn } from "@/lib/utils";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { useAuth } from "../hooks/useAuth";
+import { MENU, menuItemFor } from "../lib/navigation";
 import { NotificationInbox } from "./NotificationInbox";
 import { QuickAddDialog } from "./QuickAddDialog";
 import { SettingsModal } from "./SettingsModal";
 import { Wordmark } from "./Wordmark";
-
-interface NavItem {
-  label: string;
-  href: string;
-}
-
-const NAV_MAIN: NavItem[] = [
-  { label: "Home", href: "/" },
-  { label: "Budgets", href: "/budgets" },
-  { label: "Report", href: "/reports" },
-  { label: "Income", href: "/income" },
-  { label: "Savings goals", href: "/savings-goals" },
-  { label: "Accounts", href: "/accounts" },
-  { label: "Charts", href: "/charts" },
-  { label: "Year in review", href: "/annual-summary" },
-  { label: "Insights", href: "/insights" },
-  { label: "Bills", href: "/bills" },
-  { label: "Bank statement", href: "/statement" },
-];
-
-const NAV_TOOLS: NavItem[] = [
-  { label: "Templates", href: "/templates" },
-  { label: "Search", href: "/search" },
-  { label: "Notes", href: "/notes" },
-  { label: "Receipts", href: "/receipts" },
-];
-
-function NavLink({
-  item,
-  isActive,
-  onClick,
-  delay,
-}: {
-  item: NavItem;
-  isActive: boolean;
-  onClick?: () => void;
-  delay: number;
-}) {
-  return (
-    <Link
-      to={item.href}
-      onClick={onClick}
-      style={{ animationDelay: `${delay}ms` }}
-      className={cn(
-        "flex items-center px-3 py-2 rounded-xl text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-        isActive
-          ? "bg-primary text-primary-foreground shadow-sm"
-          : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-      )}
-    >
-      <span className="truncate">{item.label}</span>
-    </Link>
-  );
-}
-
-function NavSection({
-  label,
-  items,
-  pathname,
-  onNavClick,
-  startDelay,
-}: {
-  label: string;
-  items: NavItem[];
-  pathname: string;
-  onNavClick?: () => void;
-  startDelay: number;
-}) {
-  return (
-    <div className="space-y-0.5">
-      <p className="px-3 mb-2 text-xs font-bold text-muted-foreground">
-        {label}
-      </p>
-      {items.map((item, i) => {
-        const isActive =
-          item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-        return (
-          <NavLink
-            key={item.href}
-            item={item}
-            isActive={isActive}
-            onClick={onNavClick}
-            delay={startDelay + i * 35}
-          />
-        );
-      })}
-    </div>
-  );
-}
 
 export function SidebarInner({
   onNavClick,
@@ -107,8 +19,8 @@ export function SidebarInner({
   onQuickAddOpen: () => void;
 }) {
   const { signOut } = useAuth();
-  const routerState = useRouterState();
-  const pathname = routerState.location.pathname;
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const current = menuItemFor(pathname);
 
   return (
     <div className="flex flex-col h-full">
@@ -130,21 +42,26 @@ export function SidebarInner({
       </div>
 
       {/* ── Nav ── */}
-      <nav className="flex-1 px-3 space-y-5 overflow-y-auto pb-4">
-        <NavSection
-          label="Overview"
-          items={NAV_MAIN}
-          pathname={pathname}
-          onNavClick={onNavClick}
-          startDelay={0}
-        />
-        <NavSection
-          label="Tools"
-          items={NAV_TOOLS}
-          pathname={pathname}
-          onNavClick={onNavClick}
-          startDelay={NAV_MAIN.length * 35}
-        />
+      <nav className="flex-1 px-3 space-y-1 overflow-y-auto pb-4">
+        {MENU.map((item) => {
+          const isActive = item === current;
+          return (
+            <Link
+              key={item.label}
+              to={item.pages[0].href}
+              onClick={onNavClick}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "flex min-h-11 items-center px-3 rounded-xl text-base font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                isActive
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              )}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
       </nav>
 
       {/* ── Bottom ── */}
