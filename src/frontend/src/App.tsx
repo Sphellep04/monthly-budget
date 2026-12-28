@@ -146,8 +146,17 @@ function OfflineOutboxFlusher() {
   const flush = useFlushExpenseOutbox();
   useEffect(() => {
     flush();
+    // A short drop doesn't always count as going offline, so coming back to
+    // the app is a second chance.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") flush();
+    };
     window.addEventListener("online", flush);
-    return () => window.removeEventListener("online", flush);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("online", flush);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [flush]);
   return null;
 }

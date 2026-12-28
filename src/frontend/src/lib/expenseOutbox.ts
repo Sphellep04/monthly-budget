@@ -1,5 +1,6 @@
 import { createStore, del, set, values } from "idb-keyval";
 import type { ExpenseInput } from "../backends/Backend";
+import type { Expense } from "../types";
 
 const store = createStore("budgetwise-expense-outbox", "pending");
 
@@ -15,6 +16,36 @@ export interface PendingExpense {
   owner?: string;
   input: ExpenseInput;
   queuedAt: number;
+  /**
+   * The request went out but no answer came back, so it may have been saved.
+   * False when the device was offline and nothing was sent.
+   */
+  maybeSent?: boolean;
+}
+
+/** Allows for a phone's clock being off from the server's. */
+const CLOCK_SLACK_MS = 10 * 60 * 1000;
+
+/**
+ * Finds the expense a lost reply left behind, so it isn't sent again. It has
+ * to be identical and saved around the time this one was queued.
+ */
+export function findAlreadySaved(
+  item: PendingExpense,
+  saved: Expense[],
+  taken: Set<bigint> = new Set(),
+): Expense | undefined {
+  if (!item.maybeSent) return undefined;
+  const { input, queuedAt } = item;
+  return saved.find(
+    (e) =>
+      !taken.has(e.id) &&
+      e.budgetId === input.budgetId &&
+      e.date === input.date &&
+      e.amountCents === input.amountCents &&
+      (e.notes ?? "") === (input.notes ?? "") &&
+      Math.abs(Number(e.createdAt) - queuedAt) <= CLOCK_SLACK_MS,
+  );
 }
 
 let counter = 0;
@@ -29,12 +60,14 @@ export async function enqueuePendingExpense(
   tempId: bigint,
   owner: string,
   input: ExpenseInput,
+  maybeSent = false,
 ): Promise<void> {
   const pending: PendingExpense = {
     tempId,
     owner,
     input,
     queuedAt: Date.now(),
+    maybeSent,
   };
   await set(tempId.toString(), pending, store);
 }

@@ -372,7 +372,8 @@ export function ExpenseForm({
         });
         if (result.id < 0n) {
           toast.success("Expense saved", {
-            description: "You're offline. It'll sync once you're back on.",
+            description:
+              "There's no connection, so it's on this phone for now. It'll sync by itself.",
           });
         } else {
           toast.success("Expense added");
