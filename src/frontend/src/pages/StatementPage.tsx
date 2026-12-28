@@ -149,8 +149,11 @@ export function StatementPage() {
 
   const { data: custom = [] } = useCategories();
   const rules = useCategoryRules();
-  const start = statement ? shiftDays(statement.start, -4) : "";
-  const end = statement ? shiftDays(statement.end, 4) : "";
+  // Whole months, as a recurring bill may sit earlier than its payment.
+  const start = statement
+    ? shiftDays(`${statement.start.slice(0, 7)}-01`, -4)
+    : "";
+  const end = statement ? shiftDays(statement.end, 31) : "";
   const expenses = useGetExpensesInRange(start, end, !!statement && !lines);
   const incomes = useIncomeInRange(start, end, !!statement && !lines);
   const importStatement = useImportStatement();

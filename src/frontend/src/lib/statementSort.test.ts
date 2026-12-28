@@ -55,6 +55,18 @@ describe("sorting a statement", () => {
     expect(sorted.map((l) => l.include)).toEqual([false, true, true]);
   });
 
+  it("knows a recurring bill paid later in the month", () => {
+    const paid = line({ date: "2026-03-25", posted: "2026-03-25" });
+    const bill = { date: "2026-03-01", amountCents: 10000n };
+    const isDuplicate = (saved: Parameters<typeof sortStatement>[2][number]) =>
+      sortStatement([paid], [], [saved], [])[0].duplicate;
+    expect(isDuplicate({ ...bill, recurringTemplateId: 1n })).toBe(true);
+    expect(isDuplicate(bill)).toBe(false);
+    expect(
+      isDuplicate({ ...bill, date: "2026-02-25", recurringTemplateId: 1n }),
+    ).toBe(false);
+  });
+
   it("doesn't match money in with money out, and skips own transfers", () => {
     const [income, own] = sortStatement(
       [
