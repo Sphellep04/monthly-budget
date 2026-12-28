@@ -1,14 +1,17 @@
-﻿import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+﻿import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDeleteBudget } from "../hooks/useBudget";
+import { artFor } from "../lib/categoryStyle";
 import type { Budget } from "../types";
 import { formatCents } from "../types";
+import { Art, ArtTile } from "./Art";
+import { BudgetEditDialog } from "./BudgetEditDialog";
 import { DeleteConfirmDialog } from "./DeleteConfirmDialog";
 import { QueryErrorState } from "./QueryErrorState";
+import { RowActions } from "./RowActions";
 
 interface BudgetListProps {
   budgets: Budget[];
@@ -42,6 +45,7 @@ interface BudgetRowProps {
 
 function BudgetRow({ budget }: BudgetRowProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const deleteMutation = useDeleteBudget();
 
   async function handleDelete() {
@@ -55,74 +59,42 @@ function BudgetRow({ budget }: BudgetRowProps) {
 
   return (
     <>
-      <div className="group flex items-center gap-4 p-4 rounded-2xl border border-border bg-card card-hover hover:border-primary/20 hover:shadow-elevated">
-        {/* Name + subline */}
-        <div className="flex-1 min-w-0">
-          <p className="font-display font-semibold text-foreground truncate text-sm leading-tight">
-            {budget.name}
-          </p>
-          <div className="flex items-center gap-1.5 mt-1">
-            <div
-              className="w-2 h-2 rounded-full flex-shrink-0"
-              style={{ backgroundColor: budget.color }}
-              aria-hidden="true"
-            />
-            <span className="text-xs text-muted-foreground">
-              {budget.category}
-            </span>
-            {budget.rollover && (
-              <Badge
-                variant="outline"
-                className="text-[10px] px-1.5 py-0 h-4 bg-accent/8 text-accent border-accent/20"
-              >
-                Rollover
-              </Badge>
-            )}
-          </div>
-        </div>
-
-        {/* Category badge */}
-        <Badge
-          variant="secondary"
-          className="hidden sm:flex items-center text-[12px] flex-shrink-0 font-medium"
+      <div className="flex items-center gap-2 p-3 rounded-3xl border border-border bg-card">
+        <Link
+          to="/budgets/$id"
+          params={{ id: budget.id.toString() }}
+          className="flex flex-1 min-w-0 items-center gap-3.5 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {budget.category}
-        </Badge>
-
-        {/* Limit */}
-        <div className="text-right flex-shrink-0">
-          <p className="font-mono text-sm font-bold text-foreground tabular-nums">
-            {formatCents(budget.limitCents)}
-          </p>
-          <p className="text-[11px] text-muted-foreground uppercase tracking-wide">
-            / month
-          </p>
-        </div>
-
-        {/* Actions */}
-        <div className="flex items-center gap-1 flex-shrink-0">
-          <Link to="/budgets/$id" params={{ id: budget.id.toString() }}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2.5 text-xs opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-smooth text-muted-foreground hover:text-primary"
-              aria-label={`View ${budget.name}`}
-            >
-              View
-            </Button>
-          </Link>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setConfirmOpen(true)}
-            className="h-8 px-2.5 text-xs opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-smooth text-muted-foreground hover:text-destructive hover:bg-destructive/8"
-            aria-label={`Delete ${budget.name}`}
-          >
-            Delete
-          </Button>
-        </div>
+          <ArtTile
+            name={artFor(budget.name, budget.category)}
+            color={budget.color}
+            className="w-16 h-16"
+          />
+          <span className="min-w-0">
+            <span className="block font-display text-lg font-semibold text-foreground truncate leading-tight">
+              {budget.name}
+            </span>
+            <span className="block text-sm text-muted-foreground truncate">
+              {budget.category}
+              {budget.rollover ? ", rolls over" : ""}
+            </span>
+            <span className="block text-base font-semibold text-foreground tabular-nums">
+              {formatCents(budget.limitCents)}
+            </span>
+          </span>
+        </Link>
+        <RowActions
+          name={budget.name}
+          onEdit={() => setEditOpen(true)}
+          onDelete={() => setConfirmOpen(true)}
+        />
       </div>
 
+      <BudgetEditDialog
+        budget={budget}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+      />
       <DeleteConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
@@ -159,6 +131,7 @@ export function BudgetList({
   if (budgets.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 px-6 rounded-2xl border border-dashed border-border bg-card/40 text-center">
+        <Art name="wallet" className="w-28 h-28 mb-2" />
         <h3 className="font-display font-bold text-xl text-foreground mb-2">
           No budgets yet
         </h3>

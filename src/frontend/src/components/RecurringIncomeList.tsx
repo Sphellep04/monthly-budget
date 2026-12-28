@@ -18,8 +18,8 @@ function frequencyLabel(t: RecurringIncome): string | null {
   if (t.frequency === "monthly" || t.anchorMonth == null) return null;
   const month = getMonthName(Number(t.anchorMonth));
   return t.frequency === "annually"
-    ? `Yearly · ${month}`
-    : `Quarterly · ${month}`;
+    ? `Yearly, ${month}`
+    : `Quarterly from ${month}`;
 }
 
 interface Props {
@@ -70,14 +70,14 @@ export function RecurringIncomeList({ templates, isLoading, onEdit }: Props) {
                   </p>
                   <Badge
                     variant="outline"
-                    className="text-[11px] px-1.5 py-0 bg-secondary/8 text-secondary border-secondary/20"
+                    className="text-xs px-1.5 py-0 bg-primary/8 text-primary border-primary/20"
                   >
                     {ordinal(Number(t.dayOfMonth))} of month
                   </Badge>
                   {frequencyLabel(t) && (
                     <Badge
                       variant="outline"
-                      className="text-[11px] px-1.5 py-0 bg-accent/8 text-accent border-accent/20"
+                      className="text-xs px-1.5 py-0 bg-warning/8 text-warning border-warning/20"
                     >
                       {frequencyLabel(t)}
                     </Badge>

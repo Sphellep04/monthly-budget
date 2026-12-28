@@ -27,14 +27,14 @@ export function NotificationInbox({
           type="button"
           className={
             triggerClassName ??
-            "w-full flex items-center justify-between text-[0.8125rem] text-muted-foreground/70 hover:text-foreground hover:bg-muted/60 rounded-xl h-9 px-3 font-medium transition-colors"
+            "w-full flex items-center justify-between text-sm text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-xl h-9 px-3 font-medium transition-colors"
           }
         >
           <span>Alerts</span>
           {notifications.length > 0 && (
             <Badge
               variant="outline"
-              className="text-[11px] font-bold px-1.5 py-0 rounded-full border bg-warning/10 text-warning border-warning/30 font-mono"
+              className="text-xs font-bold px-1.5 py-0 rounded-full border bg-warning/10 text-warning border-warning/30 font-mono"
             >
               {notifications.length}
             </Badge>
@@ -53,7 +53,7 @@ export function NotificationInbox({
             <button
               type="button"
               onClick={dismissAll}
-              className="text-[12px] text-primary hover:underline -m-2 p-2"
+              className="text-xs text-primary hover:underline -m-2 p-2"
             >
               Dismiss all
             </button>
@@ -78,12 +78,12 @@ export function NotificationInbox({
                     <button
                       type="button"
                       onClick={() => dismiss(n.id)}
-                      className="text-[11px] text-muted-foreground hover:text-foreground flex-shrink-0 -m-1.5 p-1.5"
+                      className="text-xs text-muted-foreground hover:text-foreground flex-shrink-0 -m-1.5 p-1.5"
                     >
                       Dismiss
                     </button>
                   </div>
-                  <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
                     {n.body}
                   </p>
                 </div>

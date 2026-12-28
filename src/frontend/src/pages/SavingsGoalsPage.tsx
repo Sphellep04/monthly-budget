@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { PageTitle } from "../components/Art";
 import { DeleteConfirmDialog } from "../components/DeleteConfirmDialog";
 import { QueryErrorState } from "../components/QueryErrorState";
 import {
@@ -19,17 +20,11 @@ import {
   useSavingsGoals,
   useUpdateSavingsGoal,
 } from "../hooks/useBudget";
+import { BUDGET_COLORS } from "../lib/categoryStyle";
 import type { SavingsGoal } from "../types";
 import { formatCents } from "../types";
 
-const PRESET_COLORS = [
-  "#22c55e",
-  "#3b82f6",
-  "#f97316",
-  "#8b5cf6",
-  "#ec4899",
-  "#14b8a6",
-];
+const PRESET_COLORS = BUDGET_COLORS;
 
 // ─── New Goal Dialog ──────────────────────────────────────────────────────────
 
@@ -96,7 +91,7 @@ function NewGoalDialog({
           <div>
             <Label
               htmlFor="goal-name"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Goal Name
             </Label>
@@ -112,7 +107,7 @@ function NewGoalDialog({
           <div>
             <Label
               htmlFor="goal-target"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Target Amount
             </Label>
@@ -136,10 +131,10 @@ function NewGoalDialog({
           <div>
             <Label
               htmlFor="goal-date"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Target Date{" "}
-              <span className="text-muted-foreground/60 normal-case font-normal tracking-normal">
+              <span className="text-muted-foreground normal-case font-normal tracking-normal">
                 (optional)
               </span>
             </Label>
@@ -153,7 +148,7 @@ function NewGoalDialog({
           </div>
 
           <div>
-            <Label className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block">
+            <Label className="text-xs font-bold text-muted-foreground mb-1.5 block">
               Color
             </Label>
             <div className="flex flex-wrap gap-2.5 p-3 rounded-xl bg-muted/40 border border-border">
@@ -345,7 +340,7 @@ function GoalCard({
               {goal.name}
             </h3>
             {goal.targetDate && (
-              <p className="text-[12px] text-muted-foreground mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 Target:{" "}
                 {new Date(goal.targetDate).toLocaleDateString("en-ZA", {
                   day: "numeric",
@@ -356,7 +351,7 @@ function GoalCard({
             )}
           </div>
           {isComplete && (
-            <div className="px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold flex-shrink-0">
+            <div className="px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold flex-shrink-0">
               Complete
             </div>
           )}
@@ -372,7 +367,7 @@ function GoalCard({
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-[12px]">
+          <div className="flex items-center justify-between text-xs">
             <span className="font-display text-muted-foreground tabular-nums">
               {Math.min(pct, 100).toFixed(0)}%
             </span>
@@ -483,7 +478,7 @@ function EditGoalDialog({
           <div>
             <Label
               htmlFor="edit-goal-name"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Goal Name
             </Label>
@@ -499,7 +494,7 @@ function EditGoalDialog({
           <div>
             <Label
               htmlFor="edit-goal-target"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Target Amount
             </Label>
@@ -523,10 +518,10 @@ function EditGoalDialog({
           <div>
             <Label
               htmlFor="edit-goal-date"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Target Date{" "}
-              <span className="text-muted-foreground/60 normal-case font-normal tracking-normal">
+              <span className="text-muted-foreground normal-case font-normal tracking-normal">
                 (optional)
               </span>
             </Label>
@@ -540,7 +535,7 @@ function EditGoalDialog({
           </div>
 
           <div>
-            <Label className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block">
+            <Label className="text-xs font-bold text-muted-foreground mb-1.5 block">
               Color
             </Label>
             <div className="flex flex-wrap gap-2.5">
@@ -609,14 +604,11 @@ export function SavingsGoalsPage() {
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-5xl mx-auto">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display font-bold text-2xl text-foreground tracking-tight">
-            Savings Goals
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Set targets and track progress toward what you're saving for
-          </p>
-        </div>
+        <PageTitle
+          title="Savings goals"
+          sub="What you are saving for"
+          art="target"
+        />
         <Button
           className="h-9 rounded-xl text-xs shadow-elevated"
           onClick={() => setNewGoalOpen(true)}

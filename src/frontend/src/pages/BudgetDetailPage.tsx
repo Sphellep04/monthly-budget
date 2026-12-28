@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { Art } from "../components/Art";
+import { BudgetEditDialog } from "../components/BudgetEditDialog";
 import { ExpenseForm } from "../components/ExpenseForm";
 import { ExpenseList } from "../components/ExpenseList";
 import { ImportExpensesDialog } from "../components/ImportExpensesDialog";
@@ -14,7 +16,13 @@ import {
   useExpenses,
   useRecurringTemplates,
 } from "../hooks/useBudget";
-import { formatCents, getBudgetStatus } from "../types";
+import { artFor } from "../lib/categoryStyle";
+import {
+  formatCents,
+  formatMoney,
+  getBudgetStatus,
+  getMonthName,
+} from "../types";
 
 function AnimatedProgressBar({
   spentCents,
@@ -42,12 +50,12 @@ function AnimatedProgressBar({
         ? "bg-warning/15"
         : "bg-muted";
 
-  const fillGradient =
+  const fill =
     status === "over-budget"
-      ? "from-destructive to-destructive/80"
+      ? "bg-destructive"
       : status === "warning"
-        ? "from-accent to-amber-400"
-        : "from-primary to-blue-400";
+        ? "bg-amber-500"
+        : "bg-primary";
 
   const pct = Math.min(pctNum, 100);
 
@@ -58,12 +66,9 @@ function AnimatedProgressBar({
       >
         <div
           ref={barRef}
-          className={`h-full rounded-full bg-gradient-to-r ${fillGradient} transition-all duration-700 ease-out relative overflow-hidden`}
+          className={`h-full rounded-full ${fill} transition-all duration-700 ease-out relative overflow-hidden`}
           style={{ width: rendered ? `${pct}%` : "0%" }}
-        >
-          {/* Shimmer overlay */}
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -skew-x-12" />
-        </div>
+        />
       </div>
       <div className="flex items-center justify-between text-xs">
         <span className="text-muted-foreground font-mono">
@@ -74,7 +79,7 @@ function AnimatedProgressBar({
             status === "over-budget"
               ? "text-destructive"
               : status === "warning"
-                ? "text-accent"
+                ? "text-warning"
                 : "text-primary"
           }`}
         >
@@ -90,17 +95,13 @@ const STATUS_LABEL: Record<string, string> = {
   warning: "Near Limit",
   "over-budget": "Over Budget",
 };
-const STATUS_BADGE_CLASS: Record<string, string> = {
-  "on-track": "bg-primary/10 text-primary border-primary/20",
-  warning: "bg-accent/10 text-accent border-accent/20",
-  "over-budget": "bg-destructive/10 text-destructive border-destructive/20",
-};
 
 export function BudgetDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const budgetId = BigInt(id ?? "0");
   const [expenseFormOpen, setExpenseFormOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [recurringFormOpen, setRecurringFormOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<bigint | null>(null);
 
@@ -160,79 +161,77 @@ export function BudgetDetailPage() {
     Number(limitCents) > 0
       ? Math.round((Number(spentCents) / Number(limitCents)) * 100)
       : 0;
-  const isOverBudget = status === "over-budget";
+  const isUsedUp = limitCents > 0n && spentCents >= limitCents;
 
   return (
     <div className="p-4 md:p-8 space-y-6 max-w-2xl mx-auto page-enter">
-      {/* Back nav */}
-      <Link
-        to="/budgets"
-        className="text-sm text-muted-foreground hover:text-foreground transition-colors-fast"
+      <div
+        className="relative rounded-[2rem] px-4 pt-4 pb-6 text-center"
+        style={{ backgroundColor: `${summary.budget.color}1F` }}
       >
-        All Budgets
-      </Link>
-
-      {/* Header card */}
-      <div className="rounded-2xl border border-border bg-card shadow-elevated space-y-6 overflow-hidden">
-        {/* Top accent band */}
-        <div
-          className="h-1.5 w-full"
-          style={{
-            background: `linear-gradient(90deg, ${summary.budget.color}, transparent)`,
-          }}
+        <div className="flex items-center justify-between">
+          <Button
+            asChild
+            variant="secondary"
+            className="h-11 rounded-full px-4"
+          >
+            <Link to="/budgets">All budgets</Link>
+          </Button>
+          <Button
+            variant="secondary"
+            className="h-11 rounded-full px-5"
+            onClick={() => setEditOpen(true)}
+          >
+            Edit
+          </Button>
+        </div>
+        <Art
+          name={artFor(summary.budget.name, summary.budget.category)}
+          className="w-48 h-48 mx-auto"
         />
+        <h1 className="font-display text-3xl font-bold text-foreground tracking-tight mt-1 break-words">
+          {summary.budget.name}
+        </h1>
+        <p className="text-base text-foreground/80">
+          {getMonthName(Number(summary.budget.month))}{" "}
+          {Number(summary.budget.year)}, {STATUS_LABEL[status].toLowerCase()}
+        </p>
+      </div>
 
-        <div className="px-6 pb-6 space-y-5">
-          {/* Title row */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="font-display text-2xl font-bold text-foreground truncate leading-tight">
-                {summary.budget.name}
-              </h1>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                {summary.budget.category}
-              </p>
-            </div>
-            <Badge
-              variant="outline"
-              className={`text-xs font-semibold shrink-0 px-2.5 py-1 ${STATUS_BADGE_CLASS[status]}`}
-            >
-              {STATUS_LABEL[status]}
-            </Badge>
-          </div>
-
+      <div className="rounded-3xl border border-border bg-card">
+        <div className="p-5 space-y-5">
           {/* Amount stats */}
           <div className="grid grid-cols-3 gap-px bg-border rounded-xl overflow-hidden shadow-inner-subtle">
             {[
               {
                 label: "Spent",
-                value: formatCents(spentCents),
+                value: formatMoney(spentCents),
                 className: "text-foreground",
               },
               {
                 label: "Limit",
-                value: formatCents(limitCents),
+                value: formatMoney(limitCents),
                 className: "text-muted-foreground",
               },
               {
                 label: remainingCents >= BigInt(0) ? "Remaining" : "Over by",
-                value: formatCents(
+                value: formatMoney(
                   remainingCents < BigInt(0) ? -remainingCents : remainingCents,
                 ),
                 className:
                   remainingCents < BigInt(0)
                     ? "text-destructive"
                     : Number(remainingCents) < Number(limitCents) / 4
-                      ? "text-accent"
+                      ? "text-warning"
                       : "text-primary",
               },
             ].map(({ label, value, className }) => (
-              <div key={label} className="bg-card px-4 py-3 text-center">
-                <p className="text-[11px] text-muted-foreground uppercase tracking-widest font-semibold mb-1">
+              <div key={label} className="bg-card px-2 py-3 text-center">
+                <p className="text-xs text-muted-foreground font-semibold mb-1">
                   {label}
                 </p>
                 <p
-                  className={`font-mono text-lg font-bold tabular-nums ${className}`}
+                  className={`font-mono text-base sm:text-lg font-bold tabular-nums ${className}`}
                 >
                   {value}
                 </p>
@@ -258,7 +257,7 @@ export function BudgetDetailPage() {
       </div>
 
       {/* Overspent warning */}
-      {isOverBudget && (
+      {isUsedUp && (
         <div
           className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/8 px-4 py-3 shadow-subtle"
           role="alert"
@@ -330,7 +329,7 @@ export function BudgetDetailPage() {
             </h2>
             <Badge
               variant="outline"
-              className="text-[11px] px-2 py-0 bg-secondary/8 text-secondary border-secondary/20"
+              className="text-xs px-2 py-0 bg-primary/8 text-primary border-primary/20"
             >
               Auto-monthly
             </Badge>
@@ -358,6 +357,11 @@ export function BudgetDetailPage() {
         />
       </div>
 
+      <BudgetEditDialog
+        budget={summary.budget}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+      />
       <ExpenseForm
         budgetId={budgetId}
         year={Number(summary.budget.year)}

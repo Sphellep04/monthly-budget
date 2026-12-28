@@ -1,6 +1,7 @@
 ﻿import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "motion/react";
+import { PageTitle } from "../components/Art";
 import { QueryErrorState } from "../components/QueryErrorState";
 import {
   useCategoryBreakdown,
@@ -15,9 +16,9 @@ import { computeInsights } from "../lib/insights";
 
 const VALUE_COLOR_CLASSES: Record<Insight["color"], string> = {
   primary: "text-primary",
-  warning: "text-[oklch(0.55_0.18_48)]",
+  warning: "text-warning",
   danger: "text-destructive",
-  success: "text-[oklch(0.45_0.18_142)]",
+  success: "text-success",
   info: "text-foreground",
 };
 
@@ -41,11 +42,11 @@ function InsightCard({
     >
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide leading-none mb-1">
+          <p className="text-xs font-semibold text-muted-foreground leading-none mb-1">
             {insight.title}
           </p>
           <p
-            className={`text-xl font-bold font-display leading-tight truncate ${valueColor}`}
+            className={`text-xl font-bold font-display leading-tight ${valueColor}`}
           >
             {insight.value}
           </p>
@@ -53,7 +54,7 @@ function InsightCard({
         {insight.direction && insight.direction !== "neutral" && (
           <Badge
             variant="outline"
-            className={`text-[11px] font-bold flex-shrink-0 ${insight.direction === "up" ? "border-destructive/40 text-destructive bg-destructive/8" : "border-[oklch(0.6_0.18_142_/_0.4)] text-[oklch(0.45_0.18_142)] bg-[oklch(0.6_0.18_142_/_0.08)]"}`}
+            className={`text-xs font-bold flex-shrink-0 ${insight.direction === "up" ? "border-destructive/40 text-destructive bg-destructive/8" : "border-[oklch(0.6_0.18_142_/_0.4)] text-success bg-[oklch(0.6_0.18_142_/_0.08)]"}`}
           >
             {insight.direction === "up" ? "Rising" : "Falling"}
           </Badge>
@@ -184,18 +185,17 @@ export function InsightsPage() {
   return (
     <div>
       {/* Page header */}
-      <div className="bg-card border-b border-border px-6 py-5">
+      <div className="px-4 md:px-6 pt-6 pb-1">
         <motion.div
           initial={{ opacity: 0, x: -10 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.3 }}
         >
-          <h1 className="text-xl font-bold font-display text-foreground leading-tight">
-            Smart Insights
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Patterns detected from your spending history
-          </p>
+          <PageTitle
+            title="Insights"
+            sub="Patterns found in your spending"
+            art="idea"
+          />
         </motion.div>
       </div>
 
@@ -216,7 +216,7 @@ export function InsightsPage() {
               </span>
               <Badge
                 variant="outline"
-                className="text-[11px] border-primary/30 text-primary bg-primary/8"
+                className="text-xs border-primary/30 text-primary bg-primary/8"
               >
                 Updated now
               </Badge>

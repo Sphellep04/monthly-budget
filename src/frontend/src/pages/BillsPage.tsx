@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { PageTitle } from "../components/Art";
 import { MonthSelector } from "../components/MonthSelector";
 import { QueryErrorState } from "../components/QueryErrorState";
 import {
@@ -25,7 +26,7 @@ import {
 import { toLocalISODate } from "../lib/localDate";
 import { recurringAppliesInMonth } from "../lib/recurring";
 import type { BillPayment, BillStatus, RecurringTemplate } from "../types";
-import { formatCents, getMonthName } from "../types";
+import { formatCents, formatMoney, getMonthName } from "../types";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -259,18 +260,23 @@ function BillCard({ bill, onMarkPaid, onUnmarkPaid }: BillCardProps) {
             </span>
             <Badge
               variant="outline"
-              className={`text-[11px] font-semibold py-0 px-1.5 h-5 ${cfg.badgeClass}`}
+              className={`text-xs font-semibold py-0 px-1.5 h-5 ${cfg.badgeClass}`}
             >
               {cfg.label}
             </Badge>
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
-            <span>{bill.budgetName}</span>
-            <span className="text-border">·</span>
+            <span>{bill.budgetName}</span>{" "}
+            <span className="-ml-1.5" aria-hidden="true">
+              ,
+            </span>
             <span>Due day {Number(template.dayOfMonth)}</span>
             {isPaid && payment?.paidDate && (
               <>
-                <span className="text-border">·</span>
+                {" "}
+                <span className="-ml-1.5" aria-hidden="true">
+                  ,
+                </span>
                 <span className="text-emerald-600 dark:text-emerald-400">
                   Paid{" "}
                   {new Date(Number(payment.paidDate)).toLocaleDateString(
@@ -304,14 +310,14 @@ function BillCard({ bill, onMarkPaid, onUnmarkPaid }: BillCardProps) {
             <div className="flex items-center gap-2">
               {payment?.paidAmountCents != null &&
                 payment.paidAmountCents !== template.amountCents && (
-                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                  <span className="text-xs text-muted-foreground tabular-nums">
                     Paid {formatCents(payment.paidAmountCents)}
                   </span>
                 )}
               <button
                 type="button"
                 onClick={() => onUnmarkPaid(bill)}
-                className="text-[11px] font-medium text-muted-foreground hover:text-destructive transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                className="text-xs font-medium text-muted-foreground hover:text-destructive transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100"
               >
                 Undo
               </button>
@@ -447,14 +453,11 @@ export function BillsPage() {
     <div className="p-4 md:p-6 space-y-5 max-w-3xl mx-auto">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display font-bold text-2xl text-foreground tracking-tight">
-            Bill Reminders
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Track upcoming and recurring bills from your budget templates
-          </p>
-        </div>
+        <PageTitle
+          title="Bills"
+          sub="What is due, paid and coming up"
+          art="cal"
+        />
         <div className="flex items-center gap-2 flex-wrap">
           <MonthSelector
             year={year}
@@ -494,7 +497,7 @@ export function BillsPage() {
               {tab.label}
               {tab.count > 0 && (
                 <span
-                  className={`text-[11px] font-bold px-1.5 py-0 rounded-full leading-5 ${
+                  className={`text-xs font-bold px-1.5 py-0 rounded-full leading-5 ${
                     activeFilter === tab.key
                       ? "bg-primary/15 text-primary"
                       : "bg-muted text-muted-foreground"
@@ -553,6 +556,7 @@ export function BillsPage() {
       {bills.length > 0 && !isLoading && <BillsSummary bills={bills} />}
 
       <MarkPaidDialog
+        key={markPaidBill?.template.id.toString() ?? "none"}
         bill={markPaidBill}
         year={year}
         month={month}
@@ -600,19 +604,19 @@ function BillsSummary({ bills }: { bills: BillItem[] }) {
 
   return (
     <div className="grid grid-cols-3 gap-3 pt-1">
-      <div className="bg-card border border-border rounded-2xl p-4 shadow-subtle text-center">
-        <p className="text-xs text-muted-foreground mb-1">Still Due</p>
+      <div className="bg-card border border-border rounded-2xl px-2 py-4 text-center min-w-0">
+        <p className="text-xs text-muted-foreground mb-1">Still due</p>
         <p className="font-bold text-base font-display tabular-nums text-foreground">
-          {formatCents(totalDue)}
+          {formatMoney(totalDue)}
         </p>
       </div>
-      <div className="bg-card border border-border rounded-2xl p-4 shadow-subtle text-center">
-        <p className="text-xs text-muted-foreground mb-1">Paid This Month</p>
+      <div className="bg-card border border-border rounded-2xl px-2 py-4 text-center min-w-0">
+        <p className="text-xs text-muted-foreground mb-1">Paid</p>
         <p className="font-bold text-base font-display tabular-nums text-emerald-600 dark:text-emerald-400">
-          {formatCents(totalPaid)}
+          {formatMoney(totalPaid)}
         </p>
       </div>
-      <div className="bg-card border border-border rounded-2xl p-4 shadow-subtle text-center">
+      <div className="bg-card border border-border rounded-2xl px-2 py-4 text-center min-w-0">
         <p className="text-xs text-muted-foreground mb-1">Overdue</p>
         <p
           className={`font-bold text-base font-display tabular-nums ${overdue > 0 ? "text-destructive" : "text-foreground"}`}

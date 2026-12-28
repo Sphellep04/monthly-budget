@@ -102,7 +102,7 @@ export function ImportExpensesDialog({
             Import Expenses
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            Upload a bank statement — CSV (with Date and Amount, or separate
+            Upload a bank statement: CSV (with Date and Amount, or separate
             Debit/Credit columns) or OFX/QFX. A few header rows before the real
             column headers are handled automatically.
           </DialogDescription>
@@ -119,7 +119,7 @@ export function ImportExpensesDialog({
                 Click to choose a statement file
               </span>
               <span className="text-xs text-muted-foreground">
-                .csv, .ofx or .qfx — up to a few thousand rows
+                .csv, .ofx or .qfx, up to a few thousand rows
               </span>
             </button>
           ) : (
@@ -145,7 +145,7 @@ export function ImportExpensesDialog({
                           key={opt.value}
                           type="button"
                           onClick={() => handleDateFormatChange(opt.value)}
-                          className={`px-2.5 py-1 rounded-lg text-[12px] font-semibold transition-colors ${
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
                             dateFormat === opt.value
                               ? "bg-primary text-primary-foreground"
                               : "bg-background border border-border text-muted-foreground hover:text-foreground"
@@ -156,8 +156,8 @@ export function ImportExpensesDialog({
                       ))}
                     </div>
                   </div>
-                  <p className="text-[12px] text-muted-foreground -mt-1.5">
-                    Only affects ambiguous dates like 03/04/2026 — ISO dates
+                  <p className="text-xs text-muted-foreground -mt-1.5">
+                    Only affects ambiguous dates like 03/04/2026. ISO dates
                     (2026-04-03) are always read correctly. Most Namibian and
                     southern African bank statements are Day/Month/Year.
                   </p>
@@ -174,7 +174,7 @@ export function ImportExpensesDialog({
                     >
                       <span className="text-foreground truncate">
                         {row.date}
-                        {row.notes ? ` · ${row.notes}` : ""}
+                        {row.notes ? `, ${row.notes}` : ""}
                       </span>
                       <span className="font-mono text-muted-foreground shrink-0">
                         {formatCents(row.amountCents)}

@@ -20,8 +20,8 @@ export default {
       // size across most cards and lists, and read as cramped at Tailwind's
       // stock 12px/14px - especially for a finance app people check daily.
       fontSize: {
-        xs: ["0.8125rem", { lineHeight: "1.25rem" }],
-        sm: ["0.9375rem", { lineHeight: "1.5rem" }],
+        xs: ["0.875rem", { lineHeight: "1.25rem" }],
+        sm: ["1rem", { lineHeight: "1.5rem" }],
       },
       colors: {
         border: "oklch(var(--border))",
@@ -49,6 +49,8 @@ export default {
           DEFAULT: "oklch(var(--accent) / <alpha-value>)",
           foreground: "oklch(var(--accent-foreground))",
         },
+        success: "oklch(var(--success) / <alpha-value>)",
+        warning: "oklch(var(--warning) / <alpha-value>)",
         popover: {
           DEFAULT: "oklch(var(--popover))",
           foreground: "oklch(var(--popover-foreground))",
@@ -76,9 +78,9 @@ export default {
         },
       },
       fontFamily: {
-        display: ["var(--font-display)", "serif"],
-        body: ["var(--font-body)", "sans-serif"],
-        mono: ["var(--font-mono)", "monospace"],
+        display: ["var(--font-system)", "sans-serif"],
+        body: ["var(--font-system)", "sans-serif"],
+        mono: ["var(--font-system)", "sans-serif"],
       },
       borderRadius: {
         lg: "var(--radius)",

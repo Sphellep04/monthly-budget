@@ -40,7 +40,7 @@ function RouteTab({ item, isActive }: { item: TabItem; isActive: boolean }) {
       aria-current={isActive ? "page" : undefined}
     >
       <Icon weight={isActive ? "fill" : "regular"} className="w-5 h-5" />
-      <span className="text-[10px] font-medium leading-none">{item.label}</span>
+      <span className="text-xs font-medium leading-none">{item.label}</span>
     </Link>
   );
 }
@@ -104,7 +104,7 @@ export function MobileTabBar() {
             className="flex flex-col items-center justify-center gap-1 h-full flex-1 text-muted-foreground transition-colors-fast focus-visible:outline-none"
           >
             <ListIcon className="w-5 h-5" />
-            <span className="text-[10px] font-medium leading-none">More</span>
+            <span className="text-xs font-medium leading-none">More</span>
           </button>
         </div>
       </nav>

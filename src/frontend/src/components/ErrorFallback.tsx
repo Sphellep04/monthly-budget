@@ -52,7 +52,7 @@ export function ErrorFallback({ error, reset }: ErrorComponentProps) {
         Something went wrong
       </h2>
       <p className="text-sm text-muted-foreground max-w-sm mb-1 leading-relaxed">
-        This page hit an unexpected error. Your data is safe — try reloading.
+        This page hit an unexpected error. Your data is safe. Try reloading.
       </p>
       {import.meta.env.DEV && (
         <p className="text-xs text-destructive/80 font-mono max-w-md mt-2 mb-4 break-words">

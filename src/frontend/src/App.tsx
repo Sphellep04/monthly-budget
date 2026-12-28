@@ -155,8 +155,8 @@ function OfflineBanner() {
   if (isOnline) return null;
   return (
     <div className="bg-amber-500/15 border-b border-amber-500/25 px-4 py-1.5 text-center text-xs font-medium text-amber-700 dark:text-amber-400">
-      You're offline. Showing your last synced data — new expenses will sync
-      once you're back online.
+      You're offline. Showing your last synced data. New expenses will sync once
+      you're back online.
     </div>
   );
 }

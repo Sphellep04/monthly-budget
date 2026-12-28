@@ -22,7 +22,7 @@ export function Layout() {
           </div>
         </main>
         <footer className="hidden md:flex print:!hidden bg-card border-t border-border/60 px-6 pt-3.5 pb-3.5 items-center justify-center">
-          <span className="text-xs text-muted-foreground/50">
+          <span className="text-xs text-muted-foreground">
             © {new Date().getFullYear()} BudgetWise
           </span>
         </footer>

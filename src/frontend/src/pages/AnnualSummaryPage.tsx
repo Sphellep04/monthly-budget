@@ -12,9 +12,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { PageTitle } from "../components/Art";
 import { QueryErrorState } from "../components/QueryErrorState";
 import { useAnnualSummary } from "../hooks/useBudget";
-import { formatCents, getMonthName } from "../types";
+import { formatCents, formatMoney, getMonthName } from "../types";
 
 /* ─── Axis tick styles ─── */
 const axisTickStyle = {
@@ -39,7 +40,7 @@ const SHORT_MONTHS = [
 ];
 
 function formatCurrency(v: number) {
-  return `N$${v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  return formatMoney(Math.round(v) * 100);
 }
 
 /* ─── Custom Tooltip ─── */
@@ -63,7 +64,7 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
       style={{ minWidth: 140 }}
     >
       {label && (
-        <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wider">
+        <p className="text-xs font-semibold text-muted-foreground mb-2">
           {label}
         </p>
       )}
@@ -109,9 +110,7 @@ function StatCard({ label, value, sub, delay = 0 }: StatCardProps) {
       transition={{ duration: 0.35, delay, ease: [0.4, 0, 0.2, 1] }}
     >
       <div>
-        <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-          {label}
-        </p>
+        <p className="text-xs text-muted-foreground font-medium">{label}</p>
         <p className="font-display text-2xl font-bold text-foreground leading-tight mt-0.5">
           {value}
         </p>
@@ -201,11 +200,7 @@ function AnnualBarChart({
           {data.map((entry) => {
             const ratio = entry.spentRatio;
             const color =
-              ratio > 1
-                ? "oklch(0.58 0.20 26)"
-                : ratio > 0.75
-                  ? "oklch(0.62 0.20 82)"
-                  : "oklch(0.42 0.12 150)";
+              ratio > 1 ? "#E03E4E" : ratio > 0.75 ? "#D99A00" : "#12A15F";
             return (
               <Cell key={`bar-${entry.month}`} fill={color} opacity={0.9} />
             );
@@ -278,10 +273,7 @@ function MonthTable({
       {/* Header */}
       <div className="min-w-[520px] grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 px-4 py-2 mb-1">
         {["Month", "Budgeted", "Spent", "Remaining", "Status"].map((h) => (
-          <span
-            key={h}
-            className="text-[11px] font-bold text-muted-foreground/60 uppercase tracking-[0.1em]"
-          >
+          <span key={h} className="text-xs font-bold text-muted-foreground">
             {h}
           </span>
         ))}
@@ -335,16 +327,16 @@ function MonthTable({
                 {isFuture ? (
                   <Badge
                     variant="outline"
-                    className="text-[11px] font-medium text-muted-foreground/60 border-border/50"
+                    className="text-xs font-medium text-muted-foreground border-border/50"
                   >
                     No Data
                   </Badge>
                 ) : row.isOverBudget ? (
-                  <Badge className="text-[11px] font-semibold bg-destructive/15 text-destructive border-destructive/20 hover:bg-destructive/20">
+                  <Badge className="text-xs font-semibold bg-destructive/15 text-destructive border-destructive/20 hover:bg-destructive/20">
                     Over Budget
                   </Badge>
                 ) : (
-                  <Badge className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/15 dark:text-emerald-400">
+                  <Badge className="text-xs font-semibold bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/15 dark:text-emerald-400">
                     On Track
                   </Badge>
                 )}
@@ -445,18 +437,11 @@ export function AnnualSummaryPage() {
     >
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold text-primary uppercase tracking-wider mb-1">
-            Year in Review
-          </p>
-          <h1 className="font-display text-3xl font-bold text-foreground leading-tight">
-            Annual Summary
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1.5 max-w-md leading-relaxed">
-            A full-year overview of your budgets, spending patterns, and
-            financial performance for {selectedYear}.
-          </p>
-        </div>
+        <PageTitle
+          title="Year in review"
+          sub="Your budgets and spending for the whole year"
+          art="cal"
+        />
 
         {/* Year Selector */}
         <div className="flex items-center gap-1 rounded-xl border border-border bg-card px-1 py-1 shadow-subtle shrink-0 mt-1">
@@ -468,7 +453,7 @@ export function AnnualSummaryPage() {
           >
             Prev
           </button>
-          <span className="min-w-[60px] text-center text-[0.8125rem] font-semibold text-foreground px-1 select-none">
+          <span className="min-w-[60px] text-center text-sm font-semibold text-foreground px-1 select-none">
             {selectedYear}
           </span>
           <button
@@ -541,7 +526,7 @@ export function AnnualSummaryPage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.24, ease: [0.4, 0, 0.2, 1] }}
       >
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-border">
           <div>
             <h2 className="font-display text-base font-semibold text-foreground leading-tight">
               Monthly Spending - {selectedYear}
@@ -550,22 +535,22 @@ export function AnnualSummaryPage() {
               Total spend per month. Bars turn amber near limit, red when over.
             </p>
           </div>
-          <div className="flex items-center gap-3 shrink-0 mt-0.5 text-xs text-muted-foreground">
+          <div className="flex items-center gap-3 flex-wrap mt-0.5 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-primary" />
+              <span className="w-2 h-2 rounded-full bg-[#12A15F]" />
               On track
             </span>
             <span className="flex items-center gap-1.5">
               <span
                 className="w-2 h-2 rounded-full"
-                style={{ background: "oklch(0.62 0.20 82)" }}
+                style={{ background: "#D99A00" }}
               />
               Near limit
             </span>
             <span className="flex items-center gap-1.5">
               <span
                 className="w-2 h-2 rounded-full"
-                style={{ background: "oklch(0.58 0.20 26)" }}
+                style={{ background: "#E03E4E" }}
               />
               Over
             </span>

@@ -7,6 +7,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { PageTitle } from "../components/Art";
 import { QueryErrorState } from "../components/QueryErrorState";
 import { useAllBudgets, useReceiptGallery } from "../hooks/useBudget";
 import type { Expense } from "../types";
@@ -33,10 +34,10 @@ function ReceiptThumbnail({
         className="w-full h-full object-cover"
       />
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent p-2.5 text-left">
-        <p className="text-[12px] font-semibold text-white truncate">
+        <p className="text-xs font-semibold text-white truncate">
           {formatCents(expense.amountCents)}
         </p>
-        <p className="text-[11px] text-white/75 truncate">{budgetName}</p>
+        <p className="text-xs text-white/75 truncate">{budgetName}</p>
       </div>
     </button>
   );
@@ -70,7 +71,7 @@ function ReceiptDetailDialog({
             </div>
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
-                <p className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground/60 mb-1">
+                <p className="text-xs font-bold text-muted-foreground mb-1">
                   Amount
                 </p>
                 <p className="font-display font-bold text-foreground tabular-nums">
@@ -78,7 +79,7 @@ function ReceiptDetailDialog({
                 </p>
               </div>
               <div>
-                <p className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground/60 mb-1">
+                <p className="text-xs font-bold text-muted-foreground mb-1">
                   Date
                 </p>
                 <p className="font-medium text-foreground">
@@ -90,14 +91,14 @@ function ReceiptDetailDialog({
                 </p>
               </div>
               <div className="col-span-2">
-                <p className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground/60 mb-1">
+                <p className="text-xs font-bold text-muted-foreground mb-1">
                   Budget
                 </p>
                 <p className="font-medium text-foreground">{budgetName}</p>
               </div>
               {expense.notes && (
                 <div className="col-span-2">
-                  <p className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground/60 mb-1">
+                  <p className="text-xs font-bold text-muted-foreground mb-1">
                     Notes
                   </p>
                   <p className="text-sm text-foreground">{expense.notes}</p>
@@ -145,12 +146,11 @@ export function ReceiptsPage() {
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-5xl mx-auto">
       <div>
-        <h1 className="font-display font-bold text-2xl text-foreground tracking-tight">
-          Receipts
-        </h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          Every receipt photo you've attached to an expense, in one place
-        </p>
+        <PageTitle
+          title="Receipts"
+          sub="Every receipt photo in one place"
+          art="receipt"
+        />
       </div>
 
       {isError ? (

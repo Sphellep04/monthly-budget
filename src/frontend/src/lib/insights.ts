@@ -177,7 +177,7 @@ export function computeWeekendWeekday(
     type: "weekend-spending",
     title: "Weekend vs. Weekday Spending",
     value: `${Math.abs(diff)}% ${higher ? "more" : "less"} on weekends`,
-    subtext: `Weekend avg: ${formatCents(Math.round(avgWeekend))} · Weekday avg: ${formatCents(Math.round(avgWeekday))} per day`,
+    subtext: `Weekend avg: ${formatCents(Math.round(avgWeekend))}, weekday avg: ${formatCents(Math.round(avgWeekday))} per day`,
     direction: higher ? "up" : "down",
     color: higher ? "warning" : "success",
   };

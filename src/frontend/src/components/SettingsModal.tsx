@@ -76,6 +76,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     });
 
   const [threshold, setThreshold] = useState(80);
+  const [thresholdText, setThresholdText] = useState<string | null>(null);
   const [floorStr, setFloorStr] = useState("");
   const [notificationsEnabled, setNotificationsEnabledState] = useState(false);
 
@@ -207,13 +208,6 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     onClose();
   };
 
-  const handleInputChange = (value: string) => {
-    const n = Number(value);
-    if (!Number.isNaN(n)) {
-      setThreshold(Math.min(100, Math.max(50, n)));
-    }
-  };
-
   const sliderPct = ((threshold - 50) / 50) * 100;
 
   return (
@@ -229,7 +223,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         <div className="px-6 py-5 space-y-6">
           {/* ── Appearance ── */}
           <div className="space-y-3">
-            <Label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-[0.14em]">
+            <Label className="text-xs font-bold text-muted-foreground">
               Appearance
             </Label>
             <div className="grid grid-cols-3 gap-2">
@@ -242,7 +236,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                     aria-pressed={active}
                     onClick={() => setTheme(value)}
                     className={cn(
-                      "px-3 py-2.5 rounded-xl border text-[12px] font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                      "px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                       active
                         ? "bg-primary text-primary-foreground border-primary shadow-elevated"
                         : "bg-muted/40 text-muted-foreground border-border/60 hover:bg-muted/70 hover:text-foreground",
@@ -260,7 +254,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
           {/* ── Alert Threshold ── */}
           <div className="space-y-4">
-            <Label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-[0.14em]">
+            <Label className="text-xs font-bold text-muted-foreground">
               Budget Alerts
             </Label>
 
@@ -275,7 +269,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             {/* Slider */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold font-body text-foreground uppercase tracking-wide">
+                <Label className="text-xs font-semibold font-body text-foreground">
                   Alert Threshold
                 </Label>
                 <span className="font-mono text-sm font-bold text-primary tabular-nums">
@@ -302,7 +296,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 />
               </div>
 
-              <div className="flex justify-between text-[11px] text-muted-foreground/60 font-mono tabular-nums px-0.5">
+              <div className="flex justify-between text-xs text-muted-foreground font-mono tabular-nums px-0.5">
                 {[50, 60, 70, 80, 90, 100].map((v) => (
                   <span key={v}>{v}%</span>
                 ))}
@@ -313,9 +307,9 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             <div className="space-y-1.5">
               <Label
                 htmlFor="threshold-input"
-                className="text-xs font-semibold font-body text-foreground uppercase tracking-wide"
+                className="text-xs font-semibold font-body text-foreground"
               >
-                Or enter directly (50–100)
+                Or enter directly (50 to 100)
               </Label>
               <Input
                 id="threshold-input"
@@ -323,8 +317,15 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 min={50}
                 max={100}
                 step={5}
-                value={threshold}
-                onChange={(e) => handleInputChange(e.target.value)}
+                // Kept as typed until you leave the box: correcting every
+                // keystroke turned "70" into "100".
+                value={thresholdText ?? threshold}
+                onChange={(e) => {
+                  setThresholdText(e.target.value);
+                  const n = Number(e.target.value);
+                  if (n >= 50 && n <= 100) setThreshold(n);
+                }}
+                onBlur={() => setThresholdText(null)}
                 className="h-9 font-mono text-sm rounded-xl"
               />
             </div>
@@ -344,7 +345,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
           {/* ── Savings Floor ── */}
           <div className="space-y-3">
-            <Label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-[0.14em]">
+            <Label className="text-xs font-bold text-muted-foreground">
               Savings Floor
             </Label>
             <p className="text-sm text-muted-foreground font-body leading-relaxed">
@@ -373,7 +374,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
           {/* ── Bill Reminders ── */}
           <div className="space-y-3">
-            <Label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-[0.14em]">
+            <Label className="text-xs font-bold text-muted-foreground">
               Bill Reminders
             </Label>
             <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-muted/40 border border-border/60">
@@ -415,7 +416,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
           {/* ── Categories ── */}
           <div className="space-y-3">
-            <Label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-[0.14em]">
+            <Label className="text-xs font-bold text-muted-foreground">
               Custom Categories
             </Label>
             <p className="text-sm text-muted-foreground font-body leading-relaxed">
@@ -475,7 +476,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
           {/* ── Learned Categories ── */}
           <div className="space-y-3">
-            <Label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-[0.14em]">
+            <Label className="text-xs font-bold text-muted-foreground">
               Learned Categories
             </Label>
             <p className="text-sm text-muted-foreground font-body leading-relaxed">
@@ -507,9 +508,8 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                   ))}
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground/70">
-                Nothing learned yet — use Quick Add and pick a category to
-                start.
+              <p className="text-xs text-muted-foreground">
+                Nothing learned yet. Use Quick Add and pick a category to start.
               </p>
             )}
           </div>
@@ -519,7 +519,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
           {/* ── Backup & Restore ── */}
           <div className="space-y-3">
-            <Label className="text-xs font-bold text-muted-foreground/60 uppercase tracking-[0.14em]">
+            <Label className="text-xs font-bold text-muted-foreground">
               Backup & Restore
             </Label>
             <p className="text-sm text-muted-foreground font-body leading-relaxed">
@@ -563,7 +563,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
           {/* ── Danger Zone ── */}
           <div className="space-y-3">
-            <Label className="text-xs font-bold text-destructive/70 uppercase tracking-[0.14em]">
+            <Label className="text-xs font-bold text-destructive/70">
               Danger Zone
             </Label>
             <p className="text-sm text-muted-foreground font-body leading-relaxed">

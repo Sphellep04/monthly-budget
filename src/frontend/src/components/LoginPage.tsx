@@ -6,12 +6,6 @@ import { cn } from "@/lib/utils";
 import { type FormEvent, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 
-const SAMPLE_BUDGETS = [
-  { label: "Groceries", pct: 84, color: "oklch(0.68 0.14 150)" },
-  { label: "Rent", pct: 100, color: "oklch(0.72 0.15 35)" },
-  { label: "Transport", pct: 45, color: "oklch(0.75 0.13 90)" },
-];
-
 export function LoginPage() {
   const { signIn, signUp, isLoading, requestPasswordReset } = useAuth();
   const [mode, setMode] = useState<"sign-in" | "sign-up" | "forgot">("sign-in");
@@ -55,77 +49,26 @@ export function LoginPage() {
   }
 
   return (
-    <div className="theme-light min-h-screen flex">
-      {/* ── Illustrative panel ── */}
-      <div
-        className="hidden md:flex md:w-[42%] lg:w-[38%] flex-col justify-between px-10 py-12"
-        style={{ background: "oklch(0.2 0.03 150)" }}
-      >
-        <div>
-          <span
-            className="font-display text-xl font-bold tracking-tight"
-            style={{ color: "oklch(0.94 0.02 90)" }}
-          >
-            BudgetWise
-          </span>
-          <h1
-            className="font-display text-3xl font-bold tracking-tight leading-tight mt-9"
-            style={{ color: "oklch(0.97 0.008 90)" }}
-          >
-            Know where every dollar goes.
-          </h1>
-          <p
-            className="text-sm mt-3 leading-relaxed max-w-xs"
-            style={{ color: "oklch(0.72 0.02 150)" }}
-          >
-            Track budgets, spot trends, and stay on top of recurring bills.
-          </p>
-        </div>
-
-        {/* Sample budget bars - illustrative, not live data */}
-        <div className="space-y-4" aria-hidden>
-          {SAMPLE_BUDGETS.map((b) => (
-            <div key={b.label}>
-              <div className="flex items-baseline justify-between mb-1.5">
-                <span
-                  className="text-xs font-medium"
-                  style={{ color: "oklch(0.85 0.01 150)" }}
-                >
-                  {b.label}
-                </span>
-                <span
-                  className="text-[12px] font-mono tabular-nums"
-                  style={{ color: "oklch(0.6 0.015 150)" }}
-                >
-                  {b.pct}%
-                </span>
-              </div>
-              <div
-                className="h-1.5 rounded-full w-full overflow-hidden"
-                style={{ background: "oklch(0.3 0.02 150)" }}
-              >
-                <div
-                  className="h-full rounded-full"
-                  style={{ width: `${b.pct}%`, background: b.color }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <p className="text-[12px]" style={{ color: "oklch(0.48 0.015 150)" }}>
-          © {new Date().getFullYear()} BudgetWise
-        </p>
+    <div className="theme-light min-h-screen flex flex-col md:flex-row bg-background">
+      <div className="relative isolate overflow-hidden bg-[#033F29] text-white rounded-b-[2.5rem] md:rounded-none px-7 pt-[max(2.5rem,env(safe-area-inset-top,0px))] pb-44 md:w-[46%] md:px-12 md:py-14">
+        <img
+          src="/art/hero.webp"
+          alt=""
+          width={1100}
+          height={1270}
+          className="absolute -z-10 -bottom-32 right-0 w-[118%] max-w-none md:-bottom-10 md:w-[130%] select-none"
+          draggable={false}
+        />
+        <p className="font-display text-lg font-semibold">BudgetWise</p>
+        <h1 className="font-display text-4xl md:text-5xl font-bold tracking-[-0.03em] leading-[1.08] mt-6 max-w-sm">
+          Know where every dollar goes.
+        </h1>
       </div>
 
       {/* ── Sign-in form ── */}
-      <div className="flex-1 flex items-center justify-center px-6 pt-[max(3rem,env(safe-area-inset-top,0px))] pb-[max(3rem,env(safe-area-inset-bottom,0px))] bg-background">
+      <div className="flex-1 flex items-start md:items-center justify-center px-6 pt-8 pb-[max(2.5rem,env(safe-area-inset-bottom,0px))]">
         <div className="w-full max-w-sm flex flex-col gap-6">
-          <span className="md:hidden font-display text-2xl font-bold text-foreground tracking-tight">
-            BudgetWise
-          </span>
-
-          <h2 className="font-display text-lg font-bold text-foreground">
+          <h2 className="font-display text-2xl font-bold text-foreground tracking-tight">
             {mode === "sign-in"
               ? "Sign in"
               : mode === "sign-up"
@@ -174,7 +117,7 @@ export function LoginPage() {
                         <button
                           type="button"
                           onClick={() => switchMode("forgot")}
-                          className="text-[12px] font-medium text-muted-foreground hover:text-primary transition-colors"
+                          className="text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
                         >
                           Forgot password?
                         </button>
@@ -208,7 +151,7 @@ export function LoginPage() {
                   type="submit"
                   size="lg"
                   className={cn(
-                    "w-full font-semibold text-[0.9375rem] h-12 rounded-md mt-1",
+                    "w-full font-semibold text-sm h-12 rounded-md mt-1",
                     "bg-primary hover:bg-primary/90 text-primary-foreground",
                   )}
                   disabled={isLoading || submitting}
@@ -252,7 +195,7 @@ export function LoginPage() {
             </>
           )}
 
-          <p className="text-xs text-muted-foreground/40 md:hidden">
+          <p className="text-xs text-muted-foreground md:hidden">
             © {new Date().getFullYear()} BudgetWise
           </p>
         </div>

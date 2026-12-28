@@ -187,6 +187,7 @@ export interface Backend {
     input: BillPaymentInput,
   ): Promise<BillPayment | null>;
   updateBudget(id: bigint, input: BudgetInput): Promise<Budget | null>;
+  renameBudgets(ids: bigint[], name: string): Promise<void>;
   updateBudgetTemplate(
     id: string,
     input: BudgetTemplateInput,

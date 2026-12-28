@@ -46,7 +46,7 @@ function FieldLabel({
   return (
     <Label
       htmlFor={htmlFor}
-      className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+      className="text-xs font-bold text-muted-foreground mb-1.5 block"
     >
       {children}
     </Label>
@@ -290,7 +290,7 @@ export function RecurringIncomeForm({
           <div>
             <FieldLabel htmlFor="ri-notes">
               Notes{" "}
-              <span className="text-muted-foreground/60 normal-case font-normal tracking-normal">
+              <span className="text-muted-foreground normal-case font-normal tracking-normal">
                 (optional)
               </span>
             </FieldLabel>
