@@ -472,7 +472,7 @@ export function SearchPage() {
                               </Badge>
                             </a>
                           ) : (
-                            <span className="text-muted-foreground/30 text-xs">
+                            <span className="text-muted-foreground text-xs">
                               -
                             </span>
                           )}

@@ -339,7 +339,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
             {threshold >= 90 && (
               <div className="px-3 py-2.5 rounded-lg bg-amber-500/8 border border-amber-500/20">
-                <p className="text-xs text-amber-600 dark:text-amber-400 font-body">
+                <p className="text-xs text-amber-700 dark:text-amber-400 font-body">
                   At {threshold}%, you'll only be alerted very close to the
                   limit.
                 </p>

@@ -1,7 +1,7 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Wordmark } from "./Wordmark";
 
 export const AUTH_FIELD =
@@ -16,6 +16,16 @@ export function AuthShell({
   title,
   children,
 }: { title: string; children: ReactNode }) {
+  // iPhones colour the strip behind the clock from the page's background,
+  // which is black in dark mode.
+  useEffect(() => {
+    const { style } = document.body;
+    style.backgroundColor = "#033F29";
+    return () => {
+      style.backgroundColor = "";
+    };
+  }, []);
+
   return (
     <div className="theme-light relative isolate flex min-h-dvh flex-col overflow-hidden bg-[#033F29] lg:flex-row lg:items-center lg:justify-between lg:gap-10 lg:px-[6vw] lg:py-10">
       <div className="relative -z-10 min-h-[19rem] flex-1 px-7 pt-[max(2.5rem,env(safe-area-inset-top,0px))] text-white lg:static lg:min-h-0 lg:self-stretch lg:p-0">

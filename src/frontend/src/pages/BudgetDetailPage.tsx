@@ -45,7 +45,7 @@ function AnimatedProgressBar({
 
   const trackColor =
     status === "over-budget"
-      ? "bg-destructive/15"
+      ? "bg-destructive/5"
       : status === "warning"
         ? "bg-warning/15"
         : "bg-muted";
@@ -278,7 +278,7 @@ export function BudgetDetailPage() {
             <p className="text-sm font-semibold text-destructive">
               {remainingCents < 0n ? "Over budget" : "At your limit"}
             </p>
-            <p className="text-xs text-destructive/80 mt-0.5">
+            <p className="text-xs text-destructive mt-0.5">
               {remainingCents < 0n ? (
                 <>
                   You've exceeded the {formatCents(limitCents)} limit by{" "}

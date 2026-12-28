@@ -30,7 +30,7 @@ export function SavingsFloorCard({
         {formatCents(settings.savingsFloorCents)}
       </p>
       <p
-        className={`text-xs mt-1 font-semibold ${met ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}
+        className={`text-xs mt-1 font-semibold ${met ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}`}
       >
         {met ? "Met" : "Not met"}
       </p>

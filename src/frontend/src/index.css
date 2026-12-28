@@ -55,6 +55,9 @@
   /* Forces light-mode tokens on a subtree regardless of the active theme —
      for surfaces (like the login page) that intentionally never go dark. */
   .theme-light {
+    /* The page around it may be dark, and text colour is inherited. */
+    color: oklch(var(--foreground));
+    color-scheme: light;
     --background: 0.985 0.003 155;
     --foreground: 0.21 0.02 160;
     --card: 1.0 0 0;
@@ -100,7 +103,7 @@
     --accent: 0.27 0.02 160;
     --accent-foreground: 0.95 0 0;
 
-    --destructive: 0.65 0.2 22;
+    --destructive: 0.7 0.18 22;
     --destructive-foreground: 0.1 0 0;
 
     --border: 0.29 0.012 160;
