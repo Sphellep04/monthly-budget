@@ -9,6 +9,7 @@ import {
 } from "@phosphor-icons/react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
+import { menuItemFor } from "../lib/navigation";
 import { QuickAddDialog } from "./QuickAddDialog";
 import { SettingsModal } from "./SettingsModal";
 import { SidebarInner } from "./Sidebar";
@@ -60,7 +61,7 @@ export function MobileTabBar() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   function isActive(href: string) {
-    return href === "/" ? pathname === "/" : pathname.startsWith(href);
+    return menuItemFor(pathname)?.pages[0].href === href;
   }
 
   return (
