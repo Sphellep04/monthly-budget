@@ -56,7 +56,7 @@ export function LoginPage() {
           alt=""
           width={1100}
           height={1270}
-          className="absolute -z-10 -bottom-32 right-0 w-[118%] max-w-none md:-bottom-10 md:w-[130%] select-none"
+          className="absolute -z-10 -bottom-32 right-0 w-[118%] max-w-none min-[480px]:w-[80%] min-[480px]:-bottom-56 min-[480px]:[mask-image:linear-gradient(to_right,transparent,black_35%)] md:[mask-image:none] md:-bottom-10 md:w-[130%] select-none"
           draggable={false}
         />
         <p className="font-display text-lg font-semibold">BudgetWise</p>

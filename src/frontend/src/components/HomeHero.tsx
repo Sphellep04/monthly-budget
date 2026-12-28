@@ -72,7 +72,7 @@ export function HomeHero({
         width={1100}
         height={1270}
         fetchPriority="high"
-        className="absolute -z-10 -bottom-20 right-0 w-[118%] max-w-none md:w-[62%] md:-bottom-52 select-none md:[mask-image:linear-gradient(to_right,transparent,black_35%)]"
+        className="absolute -z-10 -bottom-20 right-0 w-[118%] max-w-none min-[480px]:w-[80%] min-[480px]:-bottom-40 min-[480px]:[mask-image:linear-gradient(to_right,transparent,black_35%)] md:w-[62%] md:-bottom-28 lg:-bottom-52 select-none"
         draggable={false}
       />
       <div className="flex items-center justify-between px-5 pt-5 md:px-8 md:pt-7 md:justify-start md:gap-4">
