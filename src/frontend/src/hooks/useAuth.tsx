@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import { authErrorMessage } from "../lib/authError";
 import { clearPersistedQueries } from "../lib/queryPersister";
 import { supabase } from "../lib/supabaseClient";
@@ -103,7 +104,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: authErrorMessage(error) };
       },
       signOut: async () => {
-        await supabase.auth.signOut();
+        const { error } = await supabase.auth.signOut();
+        // Offline, Supabase keeps the session, so say so rather than do nothing.
+        if (error) {
+          toast.error("Couldn't sign out", {
+            description: "Check your connection and try again.",
+          });
+        }
       },
       requestPasswordReset: async (email) => {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {

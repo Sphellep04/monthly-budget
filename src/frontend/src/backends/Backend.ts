@@ -126,9 +126,11 @@ export interface Backend {
   getBillPayment(id: string): Promise<BillPayment | null>;
   getBudget(id: bigint): Promise<Budget | null>;
   getBudgetTemplate(id: string): Promise<BudgetTemplate | null>;
+  /** What was spent on each of the month's budgets, up to `throughDay`. */
   getCategoryBreakdown(
     year: bigint,
     month: bigint,
+    throughDay?: number,
   ): Promise<CategoryBreakdownPoint[]>;
   getCategoryBreakdownForRange(
     startDate: string,
@@ -181,7 +183,6 @@ export interface Backend {
     startDate: string,
     endDate: string,
     queryText: string | null,
-    categoryId: bigint | null,
     minAmountCents: bigint | null,
     maxAmountCents: bigint | null,
   ): Promise<Expense[]>;

@@ -690,6 +690,9 @@ export function useDeleteBudget() {
       queryClient.invalidateQueries({ queryKey: ["monthly-trend"] });
       queryClient.invalidateQueries({ queryKey: ["category-trend"] });
       queryClient.invalidateQueries({ queryKey: ["category-breakdown"] });
+      queryClient.invalidateQueries({ queryKey: ["daily-spending"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses-in-range"] });
+      queryClient.invalidateQueries({ queryKey: ["receipt-gallery"] });
       queryClient.invalidateQueries({ queryKey: ["annual-summary"] });
     },
   });
@@ -896,15 +899,24 @@ export function useDailySpending(year: number, month: number) {
   });
 }
 
-export function useCategoryBreakdown(year: number, month: number) {
+/**
+ * What was spent on each budget in a month. Give `throughDay` to compare an
+ * unfinished month fairly with the same days of an earlier one.
+ */
+export function useCategoryBreakdown(
+  year: number,
+  month: number,
+  throughDay?: number,
+) {
   const { actor, isFetching } = useActorOrMock();
   return useQuery<CategoryBreakdownPoint[]>({
-    queryKey: ["category-breakdown", year, month],
+    queryKey: ["category-breakdown", "spent", year, month, throughDay],
     queryFn: async () => {
       if (!actor) throw new Error("Actor not ready");
       const result = await actor.getCategoryBreakdown(
         BigInt(year),
         BigInt(month),
+        throughDay,
       );
       return result as unknown as CategoryBreakdownPoint[];
     },
@@ -1573,7 +1585,6 @@ export interface SearchExpensesParams {
   startDate: string;
   endDate: string;
   query?: string;
-  categoryId?: bigint;
   minAmountCents?: number;
   maxAmountCents?: number;
 }
@@ -1586,7 +1597,6 @@ export function useSearchExpenses(params: SearchExpensesParams | null) {
       params?.startDate,
       params?.endDate,
       params?.query,
-      params?.categoryId?.toString(),
       params?.minAmountCents,
       params?.maxAmountCents,
     ],
@@ -1597,7 +1607,6 @@ export function useSearchExpenses(params: SearchExpensesParams | null) {
         params.startDate,
         params.endDate,
         params.query ?? null,
-        params.categoryId ?? null,
         params.minAmountCents != null
           ? BigInt(Math.round(params.minAmountCents * 100))
           : null,

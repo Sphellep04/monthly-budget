@@ -522,6 +522,30 @@ export function aggregateMonthlySummary(
   };
 }
 
+/** What was spent on each budget, optionally only up to a day of the month. */
+export function spentByBudget(
+  budgetRows: Pick<BudgetRow, "id" | "name" | "color">[],
+  expenseRows: {
+    date: string;
+    budget_id: number | string;
+    amount_cents: number | string;
+  }[],
+  throughDay = 31,
+): CategoryBreakdownPoint[] {
+  const spent = new Map<string, bigint>();
+  for (const e of expenseRows) {
+    if (Number(e.date.slice(8, 10)) > throughDay) continue;
+    const key = String(e.budget_id);
+    spent.set(key, (spent.get(key) ?? 0n) + BigInt(e.amount_cents));
+  }
+  return budgetRows.map((row) => ({
+    budgetId: String(row.id),
+    name: row.name,
+    amountCents: spent.get(String(row.id)) ?? 0n,
+    color: row.color,
+  }));
+}
+
 async function computeMonthlySummary(
   userId: string,
   year: bigint,
@@ -1530,24 +1554,32 @@ export function createSupabaseBackend(userId: string): Backend {
       return mapBudgetTemplate(templateRow, categoryRows);
     },
 
-    async getCategoryBreakdown(year, month) {
-      const rows = unwrap(
-        await supabase
+    async getCategoryBreakdown(year, month, throughDay) {
+      const { start, end } = monthRange(year, month);
+      const [budgetRows, expenseRows] = await Promise.all([
+        supabase
           .from("budgets")
           .select("*")
           .eq("owner", userId)
           .eq("year", Number(year))
-          .eq("month", Number(month)),
-      ) as BudgetRow[];
-
-      return rows.map(
-        (row): CategoryBreakdownPoint => ({
-          budgetId: String(row.id),
-          name: row.name,
-          amountCents: BigInt(row.limit_cents),
-          color: row.color,
-        }),
-      );
+          .eq("month", Number(month))
+          .then((r) => unwrap(r) as BudgetRow[]),
+        fetchAllPages<{
+          date: string;
+          budget_id: number | string;
+          amount_cents: string;
+        }>((from, to) =>
+          supabase
+            .from("expenses")
+            .select("date, budget_id, amount_cents", { count: "exact" })
+            .eq("owner", userId)
+            .gte("date", start)
+            .lt("date", end)
+            .order("id")
+            .range(from, to),
+        ),
+      ]);
+      return spentByBudget(budgetRows, expenseRows, throughDay);
     },
 
     async getCategoryBreakdownForRange(startDate, endDate) {
@@ -1616,10 +1648,19 @@ export function createSupabaseBackend(userId: string): Backend {
       const sameNameRows = unwrap(
         await supabase
           .from("budgets")
-          .select("id, year, month")
+          .select("id, year, month, limit_cents")
           .eq("owner", userId)
           .eq("name", budget.name),
-      ) as { id: number | string; year: number; month: number }[];
+      ) as {
+        id: number | string;
+        year: number;
+        month: number;
+        limit_cents: number | string;
+      }[];
+      // Each month keeps the limit it had, not this month's.
+      const limitByMonthKey = new Map(
+        sameNameRows.map((b) => [`${b.year}-${pad(b.month)}`, b.limit_cents]),
+      );
       const idByMonthKey = new Map(
         sameNameRows.map((b) => [`${b.year}-${pad(b.month)}`, b.id]),
       );
@@ -1662,7 +1703,7 @@ export function createSupabaseBackend(userId: string): Backend {
           budgetId,
           budgetName: budget.name,
           spentCents,
-          limitCents: budget.limitCents,
+          limitCents: BigInt(limitByMonthKey.get(key) ?? 0),
         };
       });
     },
@@ -1910,9 +1951,14 @@ export function createSupabaseBackend(userId: string): Backend {
     },
 
     async listAllBudgets() {
-      const rows = unwrap(
-        await supabase.from("budgets").select("*").eq("owner", userId),
-      ) as BudgetRow[];
+      const rows = await fetchAllPages<BudgetRow>((from, to) =>
+        supabase
+          .from("budgets")
+          .select("*", { count: "exact" })
+          .eq("owner", userId)
+          .order("id")
+          .range(from, to),
+      );
       return rows.map(mapBudget);
     },
 
@@ -2080,7 +2126,6 @@ export function createSupabaseBackend(userId: string): Backend {
       startDate,
       endDate,
       queryText,
-      categoryId,
       minAmountCents,
       maxAmountCents,
     ) {
@@ -2092,9 +2137,6 @@ export function createSupabaseBackend(userId: string): Backend {
           .gte("date", startDate)
           .lte("date", endDate);
 
-        if (categoryId != null) {
-          query = query.eq("budget_id", categoryId);
-        }
         if (minAmountCents != null) {
           query = query.gte("amount_cents", minAmountCents.toString());
         }
@@ -2102,7 +2144,11 @@ export function createSupabaseBackend(userId: string): Backend {
           query = query.lte("amount_cents", maxAmountCents.toString());
         }
         if (queryText) {
-          query = query.ilike("notes", `%${queryText}%`);
+          query = query.ilike(
+            "notes",
+            // "50%" should find "50%", not everything after 50.
+            `%${queryText.replace(/[\\%_]/g, "\\$&")}%`,
+          );
         }
 
         return query.order("id").range(from, to);

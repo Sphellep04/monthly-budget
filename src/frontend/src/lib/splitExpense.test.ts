@@ -27,6 +27,12 @@ describe("computeSplitTotals", () => {
 });
 
 describe("validateSplitExpense", () => {
+  it("catches a split left without an amount", () => {
+    expect(validateSplitExpense([{ budgetId: "1", amountStr: "" }], 1000)).toBe(
+      "Enter a valid amount for every split.",
+    );
+  });
+
   it("passes with no split rows", () => {
     expect(validateSplitExpense([], 5000)).toBeNull();
   });

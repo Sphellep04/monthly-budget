@@ -14,6 +14,7 @@ import {
 } from "../hooks/useBudget";
 import type { Insight } from "../lib/insights";
 import { computeInsights } from "../lib/insights";
+import { dayReached } from "../lib/monthMath";
 import { getMonthName } from "../types";
 
 // ─── Colour maps ──────────────────────────────────────────────────────────────
@@ -113,8 +114,13 @@ export function InsightsPage() {
   const prevPrevYear = prevMonth === 1 ? prevYear - 1 : prevYear;
 
   const breakdownCurr = useCategoryBreakdown(currYear, currMonth);
-  const breakdownPrev = useCategoryBreakdown(prevYear, prevMonth);
-  const breakdownPrevPrev = useCategoryBreakdown(prevPrevYear, prevPrevMonth);
+  const reached = dayReached(currYear, currMonth);
+  const breakdownPrev = useCategoryBreakdown(prevYear, prevMonth, reached);
+  const breakdownPrevPrev = useCategoryBreakdown(
+    prevPrevYear,
+    prevPrevMonth,
+    reached,
+  );
   const dailyCurr = useDailySpending(currYear, currMonth);
   const dailyPrev = useDailySpending(prevYear, prevMonth);
 

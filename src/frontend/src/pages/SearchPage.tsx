@@ -1,4 +1,4 @@
-﻿import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,8 +15,8 @@ import { useCallback, useMemo, useState } from "react";
 import { PageTitle } from "../components/Art";
 import { QueryErrorState } from "../components/QueryErrorState";
 import {
+  useAllBudgets,
   useGetExpensesInRange,
-  useMonthlySummary,
   useSearchExpenses,
 } from "../hooks/useBudget";
 import { toLocalISODate } from "../lib/localDate";
@@ -50,36 +50,34 @@ function formatDate(iso: string) {
 
 interface FilterState {
   query: string;
-  categoryId: string; // budget id as string, "" = all
+  budgetName: string; // "" = all. Budgets are new rows each month, joined by name.
   startDate: string;
   endDate: string;
   minAmount: string;
   maxAmount: string;
 }
 
-const DEFAULT_FILTERS: FilterState = {
+/** Worked out on opening, as an installed app can stay open for days. */
+const defaultFilters = (): FilterState => ({
   query: "",
-  categoryId: "",
+  budgetName: "",
   startDate: daysAgoISO(30),
   endDate: todayISO(),
   minAmount: "",
   maxAmount: "",
-};
+});
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function SearchPage() {
-  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [defaults] = useState(defaultFilters);
+  const [filters, setFilters] = useState<FilterState>(defaults);
   const [submitted, setSubmitted] = useState(false);
 
-  const now = new Date();
-  const { data: monthSummary } = useMonthlySummary(
-    now.getFullYear(),
-    now.getMonth() + 1,
-  );
-  const allBudgets = useMemo(
-    () => monthSummary?.budgets.map((b) => b.budget) ?? [],
-    [monthSummary],
+  const { data: allBudgets = [] } = useAllBudgets();
+  const budgetNames = useMemo(
+    () => [...new Set(allBudgets.map((b) => b.name))].sort(),
+    [allBudgets],
   );
 
   // Build search params - only search once user has interacted or use default date range
@@ -92,13 +90,10 @@ export function SearchPage() {
       filters.maxAmount !== ""
         ? Number.parseFloat(filters.maxAmount)
         : undefined;
-    const catId =
-      filters.categoryId !== "" ? BigInt(filters.categoryId) : undefined;
     return {
       startDate: filters.startDate,
       endDate: filters.endDate,
       query: filters.query.trim() || undefined,
-      categoryId: catId,
       minAmountCents: minAmt,
       maxAmountCents: maxAmt,
     };
@@ -106,9 +101,9 @@ export function SearchPage() {
 
   const hasActiveFilters =
     filters.query !== "" ||
-    filters.categoryId !== "" ||
-    filters.startDate !== DEFAULT_FILTERS.startDate ||
-    filters.endDate !== DEFAULT_FILTERS.endDate ||
+    filters.budgetName !== "" ||
+    filters.startDate !== defaults.startDate ||
+    filters.endDate !== defaults.endDate ||
     filters.minAmount !== "" ||
     filters.maxAmount !== "";
 
@@ -126,21 +121,10 @@ export function SearchPage() {
     isError: defaultError,
     refetch: refetchDefault,
   } = useGetExpensesInRange(
-    DEFAULT_FILTERS.startDate,
-    DEFAULT_FILTERS.endDate,
+    defaults.startDate,
+    defaults.endDate,
     !shouldSearch,
   );
-
-  const results = useMemo(
-    () =>
-      [...((shouldSearch ? searchResults : defaultResults) ?? [])].sort(
-        (a, b) => b.date.localeCompare(a.date),
-      ),
-    [shouldSearch, searchResults, defaultResults],
-  );
-  const isLoading = shouldSearch ? searchLoading : defaultLoading;
-  const isError = shouldSearch ? searchError : defaultError;
-  const retry = shouldSearch ? refetchSearch : refetchDefault;
 
   // Build budget lookup map
   const budgetMap = useMemo(() => {
@@ -158,6 +142,27 @@ export function SearchPage() {
     return map;
   }, [allBudgets]);
 
+  const results = useMemo(
+    () =>
+      ((shouldSearch ? searchResults : defaultResults) ?? [])
+        .filter(
+          (e) =>
+            filters.budgetName === "" ||
+            budgetMap[e.budgetId.toString()]?.name === filters.budgetName,
+        )
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [
+      shouldSearch,
+      searchResults,
+      defaultResults,
+      filters.budgetName,
+      budgetMap,
+    ],
+  );
+  const isLoading = shouldSearch ? searchLoading : defaultLoading;
+  const isError = shouldSearch ? searchError : defaultError;
+  const retry = shouldSearch ? refetchSearch : refetchDefault;
+
   const totalCents = useMemo(
     () => results.reduce((sum, e) => sum + Number(e.amountCents), 0),
     [results],
@@ -172,9 +177,9 @@ export function SearchPage() {
   );
 
   const clearFilters = useCallback(() => {
-    setFilters(DEFAULT_FILTERS);
+    setFilters(defaults);
     setSubmitted(false);
-  }, []);
+  }, [defaults]);
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -234,14 +239,14 @@ export function SearchPage() {
               </Label>
               <select
                 id="search-category"
-                value={filters.categoryId}
-                onChange={(e) => set("categoryId", e.target.value)}
+                value={filters.budgetName}
+                onChange={(e) => set("budgetName", e.target.value)}
                 className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/60 text-foreground"
               >
                 <option value="">All categories</option>
-                {allBudgets.map((b) => (
-                  <option key={b.id.toString()} value={b.id.toString()}>
-                    {b.name}
+                {budgetNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
                   </option>
                 ))}
               </select>

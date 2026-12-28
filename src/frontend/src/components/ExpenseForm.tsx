@@ -1,4 +1,4 @@
-﻿import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -324,7 +324,8 @@ export function ExpenseForm({
         setUploadProgress((p) => Math.min(p + 15, 85));
       }, 120);
       try {
-        const path = `${userId}/${crypto.randomUUID()}-${receiptFile.name}`;
+        // Not the original name: storage refuses some characters in it.
+        const path = `${userId}/${crypto.randomUUID()}.${receiptFile.type.split("/")[1]}`;
         const { error } = await supabase.storage
           .from("receipts")
           .upload(path, receiptFile, { contentType: receiptFile.type });

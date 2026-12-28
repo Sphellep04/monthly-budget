@@ -39,7 +39,7 @@ export function validateSplitExpense(
   if (splitRows.some((r) => !r.budgetId)) {
     return "Choose a budget for every split.";
   }
-  if (splitRows.some((r) => Number.parseFloat(r.amountStr) <= 0)) {
+  if (splitRows.some((r) => parseRowCents(r.amountStr) === 0)) {
     return "Enter a valid amount for every split.";
   }
   if (primaryRemainingCents <= 0) {

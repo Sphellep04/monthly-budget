@@ -33,6 +33,25 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   return Notification.requestPermission();
 }
 
+/**
+ * Phones only allow notifications through the service worker: calling
+ * `new Notification()` there throws. Falls back to a message in the app.
+ */
+async function showReminder(title: string, body: string): Promise<void> {
+  try {
+    if (getNotificationPermission() === "granted") {
+      const options = { body, icon: "/BudgetWise-Logo.png" };
+      const worker = await navigator.serviceWorker?.getRegistration();
+      if (worker) await worker.showNotification(title, options);
+      else new Notification(title, options);
+      return;
+    }
+  } catch {
+    // Fall through to the in-app message.
+  }
+  toast.warning(title, { description: body, duration: 8000 });
+}
+
 /** Checks for unpaid bills due within 3 days and surfaces one reminder per app load. */
 export function useBillReminders() {
   const { data: bills = [] } = useUpcomingBills(3);
@@ -52,10 +71,6 @@ export function useBillReminders() {
     if (dueSoon > 0) parts.push(`${dueSoon} due within 3 days`);
     const body = parts.join(", ");
 
-    if (getNotificationPermission() === "granted") {
-      new Notification(title, { body, icon: "/BudgetWise-Logo.png" });
-    } else {
-      toast.warning(title, { description: body, duration: 8000 });
-    }
+    showReminder(title, body);
   }, [bills]);
 }
