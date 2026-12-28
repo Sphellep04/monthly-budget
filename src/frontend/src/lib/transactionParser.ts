@@ -41,35 +41,50 @@ export function parseTransactionText(raw: string): ParsedTransaction {
   return { amountCents, date, merchant };
 }
 
+// "1,500.00", "1 500.00", "1500.00", "1500,00", "45.5" or "2300". A space only
+// counts as a thousands separator when cents follow, so the next number in
+// the sentence ("N$80 123456") is never swallowed.
+const AMOUNT =
+  "(\\d{1,3}(?:,\\d{3})+|\\d{1,3}(?: \\d{3})+(?=[.,]\\d{2}(?!\\d))|\\d+)(?:[.,](\\d{1,2}))?(?!\\d)";
+
 function extractAmountCents(text: string): bigint | null {
   // Currency-prefixed amounts first (N$150.00, NAD 150.00, R150.00) - most
   // specific and least likely to grab a stray number like an account digit.
-  const currencyMatch = text.match(
-    /(?:N\$|NAD|R)\s?(\d{1,3}(?:[,.\s]\d{3})*(?:\.\d{2})?)/i,
-  );
-  if (currencyMatch) {
-    return toCents(currencyMatch[1]);
+  // Many messages also state the balance, which is never the amount spent.
+  const currency = new RegExp(`(?:\\bN\\$|\\bNAD|\\bR)\\s?${AMOUNT}`, "gi");
+  for (const match of text.matchAll(currency)) {
+    const before = text.slice(0, match.index);
+    if (
+      /\b(?:avail(?:able)?|bal(?:ance)?)\b[\s:.]*(?:is|of)?[\s:]*$/i.test(
+        before,
+      )
+    )
+      continue;
+    return toCents(match[1], match[2]);
   }
 
   // Fall back to a number near a transaction verb, e.g. "Amt: 150.00" or
   // "debited 150.00". Covers common banking-SMS vocabulary broadly rather
   // than one bank's exact wording, since templates vary bank to bank and
   // aren't publicly documented.
-  const contextMatch = text.match(
-    /(?:amt|amount|debit(?:ed)?|purchase|spent|paid|withdr(?:aw|ew|awal)|pos|swiped)\D{0,10}?(\d{1,3}(?:[,.\s]\d{3})*\.\d{2})/i,
+  const context = text.match(
+    new RegExp(
+      `(?:amt|amount|debit(?:ed)?|purchase|spent|paid|withdr(?:aw|ew|awal)|pos|swiped)\\D{0,10}?${AMOUNT}`,
+      "i",
+    ),
   );
-  if (contextMatch) {
-    return toCents(contextMatch[1]);
+  if (context?.[2]?.length === 2) {
+    return toCents(context[1], context[2]);
   }
 
   return null;
 }
 
-function toCents(numStr: string): bigint | null {
-  const cleaned = numStr.replace(/[,\s]/g, "");
-  const n = Number.parseFloat(cleaned);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return BigInt(Math.round(n * 100));
+function toCents(whole: string, fraction = ""): bigint | null {
+  const cents = BigInt(
+    whole.replace(/[, ]/g, "") + fraction.padEnd(2, "0").slice(0, 2),
+  );
+  return cents > 0n ? cents : null;
 }
 
 function extractDate(text: string): string | null {

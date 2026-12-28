@@ -34,6 +34,7 @@ import {
   useLearnCategoryRule,
 } from "../hooks/useBudget";
 import { extractKeyword, suggestCategory } from "../lib/autoCategorize";
+import { toLocalISODate } from "../lib/localDate";
 import { parseTransactionText } from "../lib/transactionParser";
 import { CATEGORIES, UNPLANNED_CATEGORY } from "../types";
 
@@ -54,7 +55,7 @@ const PRESET_COLORS = [
 ];
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toLocalISODate();
 }
 
 export function QuickAddDialog({ open, onOpenChange }: Props) {

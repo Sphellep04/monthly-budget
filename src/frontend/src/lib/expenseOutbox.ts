@@ -11,6 +11,8 @@ export interface PendingExpense {
    * this one value instead of needing two separate ids kept in sync.
    */
   tempId: bigint;
+  /** Who saved it. Missing on entries queued before this was recorded. */
+  owner?: string;
   input: ExpenseInput;
   queuedAt: number;
 }
@@ -25,16 +27,50 @@ export function makeTempExpenseId(): bigint {
 
 export async function enqueuePendingExpense(
   tempId: bigint,
+  owner: string,
   input: ExpenseInput,
 ): Promise<void> {
-  const pending: PendingExpense = { tempId, input, queuedAt: Date.now() };
+  const pending: PendingExpense = {
+    tempId,
+    owner,
+    input,
+    queuedAt: Date.now(),
+  };
   await set(tempId.toString(), pending, store);
 }
 
-export async function listPendingExpenses(): Promise<PendingExpense[]> {
-  return values(store);
+/** Only this user's entries, so a shared device never syncs them to someone else. */
+export async function listPendingExpenses(
+  owner: string,
+): Promise<PendingExpense[]> {
+  const pending = await values<PendingExpense>(store);
+  return pending.filter((item) => item.owner == null || item.owner === owner);
 }
 
 export async function removePendingExpense(tempId: bigint): Promise<void> {
   await del(tempId.toString(), store);
+}
+
+let running: Promise<void> | null = null;
+
+/**
+ * Runs one sync at a time. App start and the "online" event can both ask for
+ * one within moments, and two running together would each send the same
+ * queued expense. The lock covers other open tabs as well, where supported.
+ */
+export function runExclusiveFlush(work: () => Promise<void>): Promise<void> {
+  if (running) return running;
+  const run = async () => {
+    try {
+      if (navigator.locks) {
+        await navigator.locks.request("budgetwise-expense-outbox", work);
+      } else {
+        await work();
+      }
+    } finally {
+      running = null;
+    }
+  };
+  running = run();
+  return running;
 }

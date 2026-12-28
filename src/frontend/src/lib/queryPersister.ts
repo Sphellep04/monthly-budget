@@ -25,3 +25,8 @@ export function createIndexedDbPersister(): Persister {
     },
   };
 }
+
+/** Deletes the saved copy at once, without waiting for the next throttled save. */
+export async function clearPersistedQueries(): Promise<void> {
+  await del(KEY, store);
+}

@@ -31,6 +31,7 @@ import {
   useUserSettings,
 } from "../hooks/useBudget";
 import { useUndoableDelete } from "../hooks/useUndoableDelete";
+import { toLocalISODate } from "../lib/localDate";
 import { CATEGORIES } from "../types";
 
 interface SettingsModalProps {
@@ -145,7 +146,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `budgetwise-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `budgetwise-backup-${toLocalISODate()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       toast.success("Data exported");
@@ -164,7 +165,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     e.target.value = "";
 
     const confirmed = window.confirm(
-      "Importing will replace all current data in this browser with the contents of the backup file. Continue?",
+      "Importing will replace everything in your account, on every device, with the contents of the backup file. Continue?",
     );
     if (!confirmed) return;
 

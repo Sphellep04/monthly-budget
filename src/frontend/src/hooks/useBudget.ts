@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { toast } from "sonner";
 import type {
   Backend,
   BulkCreateExpensesInput,
@@ -15,6 +16,7 @@ import {
   listPendingExpenses,
   makeTempExpenseId,
   removePendingExpense,
+  runExclusiveFlush,
 } from "../lib/expenseOutbox";
 import type {
   Account,
@@ -44,6 +46,7 @@ import type {
   UserSettings,
 } from "../types";
 import { useActorOrMock } from "./useActorOrMock";
+import { useAuth } from "./useAuth";
 
 /** True for a fetch/network failure as opposed to a server-side rejection. */
 function isLikelyOffline(err: unknown): boolean {
@@ -150,6 +153,7 @@ export function useCreateBudget() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["monthly-summary"] });
       queryClient.invalidateQueries({ queryKey: ["all-budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["apply-recurring"] });
       queryClient.invalidateQueries({ queryKey: ["budgets-list"] });
     },
   });
@@ -189,9 +193,10 @@ function invalidateExpenseQueries(
 export function useAddExpense() {
   const queryClient = useQueryClient();
   const { actor } = useActorOrMock();
+  const { userId } = useAuth();
   return useMutation({
     mutationFn: async (expense: NewExpense) => {
-      if (!actor) throw new Error("Actor not ready");
+      if (!actor || !userId) throw new Error("Actor not ready");
       const input = {
         budgetId: expense.budgetId,
         date: expense.date,
@@ -201,7 +206,7 @@ export function useAddExpense() {
       };
       if (!navigator.onLine) {
         const tempId = makeTempExpenseId();
-        await enqueuePendingExpense(tempId, input);
+        await enqueuePendingExpense(tempId, userId, input);
         return {
           ...expense,
           id: tempId,
@@ -214,7 +219,7 @@ export function useAddExpense() {
       } catch (err) {
         if (!isLikelyOffline(err)) throw err;
         const tempId = makeTempExpenseId();
-        await enqueuePendingExpense(tempId, input);
+        await enqueuePendingExpense(tempId, userId, input);
         return {
           ...expense,
           id: tempId,
@@ -266,27 +271,41 @@ export function useAddExpense() {
 export function useFlushExpenseOutbox() {
   const queryClient = useQueryClient();
   const { actor } = useActorOrMock();
+  const { userId } = useAuth();
 
   return useCallback(async () => {
-    if (!actor || !navigator.onLine) return;
-    const pending = await listPendingExpenses();
-    for (const item of pending) {
-      try {
-        const created = await actor.createExpense(item.input);
-        await removePendingExpense(item.tempId);
-        const key = ["expenses", item.input.budgetId.toString()];
-        queryClient.setQueryData<Expense[]>(key, (old) =>
-          old?.map((e) => (e.id === item.tempId ? created : e)),
-        );
-        invalidateExpenseQueries(queryClient, item.input.budgetId);
-      } catch (err) {
-        // Still offline, or the request failed again - leave it queued and
-        // stop for now rather than hammering a connection that just came
-        // back. The next online event (or app load) retries the rest.
-        if (isLikelyOffline(err)) break;
+    if (!actor || !userId || !navigator.onLine) return;
+    await runExclusiveFlush(async () => {
+      let rejected = 0;
+      for (const item of await listPendingExpenses(userId)) {
+        try {
+          const created = await actor.createExpense(item.input);
+          await removePendingExpense(item.tempId);
+          const key = ["expenses", item.input.budgetId.toString()];
+          queryClient.setQueryData<Expense[]>(key, (old) =>
+            old?.map((e) => (e.id === item.tempId ? created : e)),
+          );
+          invalidateExpenseQueries(queryClient, item.input.budgetId);
+        } catch (err) {
+          // Still offline, or the request failed again - leave it queued and
+          // stop for now rather than hammering a connection that just came
+          // back. The next online event (or app load) retries the rest.
+          if (isLikelyOffline(err)) break;
+          rejected++;
+        }
       }
-    }
-  }, [actor, queryClient]);
+      if (rejected > 0) {
+        toast.error(
+          `${rejected} offline expense${rejected !== 1 ? "s" : ""} couldn't be synced`,
+          {
+            id: "outbox-rejected",
+            description:
+              "They're still saved on this device. Check that their budget hasn't been deleted.",
+          },
+        );
+      }
+    });
+  }, [actor, queryClient, userId]);
 }
 
 export function useBulkCreateExpenses() {
@@ -489,6 +508,8 @@ export function useCreateRecurringTemplate() {
       queryClient.invalidateQueries({
         queryKey: ["recurring-templates", variables.budgetId.toString()],
       });
+      queryClient.invalidateQueries({ queryKey: ["apply-recurring"] });
+      queryClient.invalidateQueries({ queryKey: ["upcoming-bills"] });
     },
   });
 }
@@ -553,6 +574,7 @@ export function useDeleteRecurringTemplate() {
 }
 
 export function useApplyRecurringTemplates(year: number, month: number) {
+  const queryClient = useQueryClient();
   const { actor, isFetching } = useActorOrMock();
   return useQuery<Expense[]>({
     queryKey: ["apply-recurring", year, month],
@@ -562,6 +584,11 @@ export function useApplyRecurringTemplates(year: number, month: number) {
         BigInt(year),
         BigInt(month),
       );
+      if (result.length > 0) {
+        for (const budgetId of new Set(result.map((e) => e.budgetId))) {
+          invalidateExpenseQueries(queryClient, budgetId);
+        }
+      }
       return result as unknown as Expense[];
     },
     enabled: !!actor && !isFetching,

@@ -1,12 +1,15 @@
 import type { Session } from "@supabase/supabase-js";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   type ReactNode,
   createContext,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+import { clearPersistedQueries } from "../lib/queryPersister";
 import { supabase } from "../lib/supabaseClient";
 
 interface AuthContextValue {
@@ -33,11 +36,29 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const lastUserId = useRef<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
 
   useEffect(() => {
+    // Synced figures are kept on the device so the app opens offline. They
+    // belong to one person, so they go as soon as that person signs out or
+    // somebody else signs in.
+    function forgetPreviousUser(event: string, next: Session | null) {
+      const nextId = next?.user.id ?? null;
+      const switched =
+        lastUserId.current != null &&
+        nextId != null &&
+        lastUserId.current !== nextId;
+      if (event === "SIGNED_OUT" || switched) {
+        queryClient.clear();
+        clearPersistedQueries().catch(() => {});
+      }
+      lastUserId.current = nextId;
+    }
+
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setIsInitializing(false);
@@ -45,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: subscription } = supabase.auth.onAuthStateChange(
       (event, nextSession) => {
+        forgetPreviousUser(event, nextSession);
         setSession(nextSession);
         // Supabase signs the user into a temporary session when they follow
         // a password-reset email link. Track that distinctly so the app can
@@ -59,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
 
     return () => subscription.subscription.unsubscribe();
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

@@ -24,11 +24,12 @@ import {
   useRecurringIncomes,
   useUpdateIncome,
 } from "../hooks/useBudget";
+import { toLocalISODate } from "../lib/localDate";
 import type { Income } from "../types";
 import { formatCents } from "../types";
 
 function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return toLocalISODate();
 }
 
 // ─── Income Form ──────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recurringAppliesInMonth } from "./supabaseBackend";
+import { recurringAppliesInMonth } from "../lib/recurring";
 
 describe("recurringAppliesInMonth", () => {
   it("applies a monthly recurrence in every month, regardless of anchor", () => {

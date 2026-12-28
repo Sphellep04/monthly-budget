@@ -25,6 +25,8 @@ import {
   useBudgets,
   useCreateSplitExpense,
 } from "../hooks/useBudget";
+import { toLocalISODate } from "../lib/localDate";
+import { extractReceiptTotal } from "../lib/receiptAmount";
 import { computeSplitTotals, validateSplitExpense } from "../lib/splitExpense";
 import { supabase } from "../lib/supabaseClient";
 import { formatCents } from "../types";
@@ -44,10 +46,6 @@ interface SplitRow {
   key: number;
   budgetId: string;
   amountStr: string;
-}
-
-function todayISO() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 function FieldLabel({
@@ -72,29 +70,6 @@ async function fileToDataURL(file: File): Promise<string> {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
-}
-
-/**
- * Extract the largest currency-like number from OCR text.
- * Returns a formatted decimal string (e.g. "149.99") or null.
- */
-function extractLargestAmount(text: string): string | null {
-  // Match patterns like: 149.99  N$149.99  $12.50  1,234.56  etc.
-  const pattern =
-    /(?:N\$|R|\$)?\s*(\d{1,3}(?:[,\s]\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/g;
-  const matches: number[] = [];
-  let m: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: standard regex loop pattern
-  while ((m = pattern.exec(text)) !== null) {
-    const raw = m[1].replace(/[,\s]/g, "");
-    const val = Number.parseFloat(raw);
-    if (Number.isFinite(val) && val > 0) {
-      matches.push(val);
-    }
-  }
-  if (matches.length === 0) return null;
-  const largest = Math.max(...matches);
-  return largest.toFixed(2);
 }
 
 /** Run Tesseract OCR on an image data URL and return extracted text */
@@ -129,7 +104,7 @@ export function ExpenseForm({
   const createSplitExpense = useCreateSplitExpense();
   const { data: monthBudgets = [] } = useBudgets(year, month);
   const { userId } = useAuth();
-  const [date, setDate] = useState(todayISO());
+  const [date, setDate] = useState(toLocalISODate());
   const [amountStr, setAmountStr] = useState("");
   const [notes, setNotes] = useState("");
   const [amountError, setAmountError] = useState("");
@@ -178,7 +153,7 @@ export function ExpenseForm({
   const [scanState, setScanState] = useState<ScanState>("idle");
 
   function reset() {
-    setDate(todayISO());
+    setDate(toLocalISODate());
     setAmountStr("");
     setNotes("");
     setAmountError("");
@@ -273,7 +248,7 @@ export function ExpenseForm({
       // Run OCR
       try {
         const text = await runOCR(dataUrl);
-        const amount = extractLargestAmount(text);
+        const amount = extractReceiptTotal(text);
         if (amount) {
           setAmountStr(amount);
           setAmountError("");

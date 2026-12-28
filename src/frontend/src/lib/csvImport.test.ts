@@ -153,3 +153,53 @@ describe("parseExpensesCsv", () => {
     expect(result.errors).toEqual([]);
   });
 });
+
+describe("bank statement formats", () => {
+  const amounts = (csv: string) => {
+    const r = parseExpensesCsv(csv);
+    return { cents: r.rows.map((x) => x.amountCents), ...r };
+  };
+
+  it("leaves deposits out of a signed amount column", () => {
+    const r = amounts(
+      "Date,Amount,Description\n01/12/2026,-250.00,SHOPRITE\n02/12/2026,15000.00,SALARY",
+    );
+    expect(r.cents).toEqual([25000n]);
+    expect(r.skippedIncome).toBe(1);
+    expect(r.errors).toEqual([]);
+  });
+
+  it("leaves out rows marked Cr", () => {
+    const r = amounts(
+      "Date,Amount,Description\n01/12/2026,250.00,PEP\n02/12/2026,900.00Cr,REFUND",
+    );
+    expect(r.cents).toEqual([25000n]);
+    expect(r.skippedIncome).toBe(1);
+  });
+
+  it("still imports a plain list of positive amounts", () => {
+    expect(
+      amounts("Date,Amount\n01/12/2026,250.00\n02/12/2026,80").cents,
+    ).toEqual([25000n, 8000n]);
+  });
+
+  it("treats a 0.00 debit beside a credit as income, not an error", () => {
+    const r = amounts(
+      "Date,Debit,Credit\n01/12/2026,0.00,15000.00\n02/12/2026,(250.00),0.00",
+    );
+    expect(r.cents).toEqual([25000n]);
+    expect(r.errors).toEqual([]);
+  });
+
+  it("reads semicolon files with decimal commas", () => {
+    expect(
+      amounts("Date;Amount;Description\n01/12/2026;-1 250,50;RENT").cents,
+    ).toEqual([125050n]);
+  });
+
+  it("reports a date that doesn't exist", () => {
+    const r = amounts("Date,Amount\n31/02/2026,-5.00");
+    expect(r.rows).toEqual([]);
+    expect(r.errors).toHaveLength(1);
+  });
+});
