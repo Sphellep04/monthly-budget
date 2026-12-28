@@ -92,7 +92,7 @@ export function RecurringIncomeList({ templates, isLoading, onEdit }: Props) {
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mr-1">
+              <span className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums mr-1">
                 +{formatCents(t.amountCents)}
               </span>
               <Button

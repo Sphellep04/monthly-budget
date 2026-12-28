@@ -23,7 +23,7 @@ export function AlertsPanel({
         <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 font-display leading-none">
           All budgets on track!
         </p>
-        <p className="text-xs text-emerald-600/70 dark:text-emerald-500/70 font-body mt-0.5">
+        <p className="text-xs text-emerald-700/70 dark:text-emerald-500/70 font-body mt-0.5">
           You're within your limits across all categories this month.
         </p>
       </div>
@@ -89,7 +89,7 @@ export function AlertsPanel({
                     variant="outline"
                     className={`text-xs font-semibold px-2 py-0.5 rounded-full border font-body ${
                       isOver
-                        ? "bg-destructive/10 text-destructive border-destructive/30"
+                        ? "bg-destructive/5 text-destructive border-destructive/30"
                         : "bg-warning/10 text-warning border-warning/30"
                     }`}
                   >

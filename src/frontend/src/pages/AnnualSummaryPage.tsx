@@ -336,7 +336,7 @@ function MonthTable({
                     No Data
                   </Badge>
                 ) : row.isOverBudget ? (
-                  <Badge className="text-xs font-semibold bg-destructive/15 text-destructive border-destructive/20 hover:bg-destructive/20">
+                  <Badge className="text-xs font-semibold bg-destructive/5 text-destructive border-destructive/20 hover:bg-destructive/20">
                     Over Budget
                   </Badge>
                 ) : row.totalBudgetCents === 0 ? (
@@ -347,7 +347,7 @@ function MonthTable({
                     No Limits
                   </Badge>
                 ) : (
-                  <Badge className="text-xs font-semibold bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/15 dark:text-emerald-400">
+                  <Badge className="text-xs font-semibold bg-emerald-500/10 text-emerald-700 border-emerald-500/20 hover:bg-emerald-500/15 dark:text-emerald-400">
                     On Track
                   </Badge>
                 )}

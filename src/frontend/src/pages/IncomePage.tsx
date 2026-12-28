@@ -239,7 +239,7 @@ function IncomeRow({
           {income.notes ? `, ${income.notes}` : ""}
         </p>
       </div>
-      <span className="font-bold text-sm font-display tabular-nums text-emerald-600 dark:text-emerald-400 flex-shrink-0">
+      <span className="font-bold text-sm font-display tabular-nums text-emerald-700 dark:text-emerald-400 flex-shrink-0">
         +{formatCents(income.amountCents)}
       </span>
       <RowActions
@@ -321,7 +321,7 @@ export function IncomePage() {
         <p className="text-xs font-bold text-muted-foreground mb-1">
           Total Income
         </p>
-        <p className="font-display text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+        <p className="font-display text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
           {formatCents(BigInt(total))}
         </p>
       </div>

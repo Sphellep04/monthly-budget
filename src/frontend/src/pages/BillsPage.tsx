@@ -73,16 +73,16 @@ const STATUS_CONFIG: Record<BillStatus, { label: string; badgeClass: string }> =
     paid: {
       label: "Paid",
       badgeClass:
-        "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/25",
+        "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
     },
     "due-soon": {
       label: "Due Soon",
       badgeClass:
-        "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/25",
+        "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/25",
     },
     overdue: {
       label: "Overdue",
-      badgeClass: "bg-destructive/15 text-destructive border-destructive/25",
+      badgeClass: "bg-destructive/5 text-destructive border-destructive/25",
     },
     upcoming: {
       label: "Upcoming",
@@ -269,7 +269,7 @@ function BillCard({ bill, onMarkPaid, onUnmarkPaid }: BillCardProps) {
                 <span className="-ml-1.5" aria-hidden="true">
                   ,
                 </span>
-                <span className="text-emerald-600 dark:text-emerald-400">
+                <span className="text-emerald-700 dark:text-emerald-400">
                   Paid{" "}
                   {new Date(Number(payment.paidDate)).toLocaleDateString(
                     "en-ZA",
@@ -292,8 +292,7 @@ function BillCard({ bill, onMarkPaid, onUnmarkPaid }: BillCardProps) {
           {!isPaid ? (
             <Button
               size="sm"
-              variant={status === "overdue" ? "destructive" : "default"}
-              className="h-7 text-xs px-3 rounded-lg"
+              className="h-9 text-sm px-3.5 rounded-xl"
               onClick={() => onMarkPaid(bill)}
             >
               Mark Paid
@@ -604,7 +603,7 @@ function BillsSummary({ bills }: { bills: BillItem[] }) {
       </div>
       <div className="bg-card border border-border rounded-2xl px-2 py-4 text-center min-w-0">
         <p className="text-xs text-muted-foreground mb-1">Paid</p>
-        <p className="font-bold text-base font-display tabular-nums text-emerald-600 dark:text-emerald-400">
+        <p className="font-bold text-base font-display tabular-nums text-emerald-700 dark:text-emerald-400">
           {formatMoney(totalPaid)}
         </p>
       </div>

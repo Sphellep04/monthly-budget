@@ -602,6 +602,10 @@ function BudgetVsActualChart({ year, month }: { year: number; month: number }) {
             fontSize: 11,
             color: "oklch(var(--muted-foreground))",
           }}
+          // The library colours names like their bars, and "Budget" is grey.
+          formatter={(name) => (
+            <span className="text-muted-foreground">{name}</span>
+          )}
           iconType="circle"
           iconSize={8}
         />
