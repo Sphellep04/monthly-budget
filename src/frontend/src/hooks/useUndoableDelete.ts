@@ -5,18 +5,19 @@ import { toast } from "sonner";
  * Delays a delete by `delayMs`, showing a toast with an Undo action. The item
  * should be hidden from the list immediately via `isPending(id)` so the delete
  * feels instant, while the actual mutation only fires if the user doesn't undo.
+ * Leaving the app deletes it straight away, as the timer might never finish.
  */
 export function useUndoableDelete<TId extends string | bigint>(
   onCommit: (id: TId) => void,
   delayMs = 5000,
 ) {
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  /** Stops the countdown for an item, keyed by its id. */
+  const cancels = useRef(new Map<string, () => void>());
 
-  function clearPending(key: string) {
-    const timer = timers.current.get(key);
-    if (timer) clearTimeout(timer);
-    timers.current.delete(key);
+  function finish(key: string) {
+    cancels.current.get(key)?.();
+    cancels.current.delete(key);
     setPendingIds((prev) => {
       const next = new Set(prev);
       next.delete(key);
@@ -28,23 +29,24 @@ export function useUndoableDelete<TId extends string | bigint>(
     const key = id.toString();
     setPendingIds((prev) => new Set(prev).add(key));
 
-    const timer = setTimeout(() => {
-      timers.current.delete(key);
-      setPendingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
-      onCommit(id);
-    }, delayMs);
-    timers.current.set(key, timer);
-
-    toast(`${label} deleted`, {
-      action: {
-        label: "Undo",
-        onClick: () => clearPending(key),
-      },
+    const toastId = toast(`${label} deleted`, {
+      action: { label: "Undo", onClick: () => finish(key) },
       duration: delayMs,
+    });
+    const commit = () => {
+      finish(key);
+      onCommit(id);
+    };
+    const onHidden = () => {
+      if (document.visibilityState !== "hidden") return;
+      toast.dismiss(toastId);
+      commit();
+    };
+    const timer = setTimeout(commit, delayMs);
+    document.addEventListener("visibilitychange", onHidden);
+    cancels.current.set(key, () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onHidden);
     });
   }
 

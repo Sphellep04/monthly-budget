@@ -18,12 +18,14 @@ import type { TransactionKind } from "../lib/bankStatement";
 import { suggestColor } from "../lib/categoryStyle";
 import {
   enqueuePendingExpense,
+  findAlreadySaved,
   listPendingExpenses,
   makeTempExpenseId,
   removePendingExpense,
   runExclusiveFlush,
 } from "../lib/expenseOutbox";
 import { shiftMonth } from "../lib/monthMath";
+import { isConnectionError } from "../lib/network";
 import { budgetFor } from "../lib/statementSort";
 import type {
   Account,
@@ -58,7 +60,7 @@ import { useAuth } from "./useAuth";
 /** True for a fetch/network failure as opposed to a server-side rejection. */
 function isLikelyOffline(err: unknown): boolean {
   if (!navigator.onLine) return true;
-  return err instanceof TypeError && /fetch/i.test(err.message);
+  return err instanceof Error && isConnectionError(err.message);
 }
 
 export function useMonthlySummary(
@@ -434,7 +436,7 @@ export function useAddExpense() {
       } catch (err) {
         if (!isLikelyOffline(err)) throw err;
         const tempId = makeTempExpenseId();
-        await enqueuePendingExpense(tempId, userId, input);
+        await enqueuePendingExpense(tempId, userId, input, true);
         return {
           ...expense,
           id: tempId,
@@ -492,9 +494,17 @@ export function useFlushExpenseOutbox() {
     if (!actor || !userId || !navigator.onLine) return;
     await runExclusiveFlush(async () => {
       let rejected = 0;
+      const matched = new Set<bigint>();
       for (const item of await listPendingExpenses(userId)) {
         try {
-          const created = await actor.createExpense(item.input);
+          const { date } = item.input;
+          const already = findAlreadySaved(
+            item,
+            item.maybeSent ? await actor.getExpensesInRange(date, date) : [],
+            matched,
+          );
+          if (already) matched.add(already.id);
+          const created = already ?? (await actor.createExpense(item.input));
           await removePendingExpense(item.tempId);
           const key = ["expenses", item.input.budgetId.toString()];
           queryClient.setQueryData<Expense[]>(key, (old) =>
