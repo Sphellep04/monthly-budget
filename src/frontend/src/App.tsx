@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { ErrorFallback } from "./components/ErrorFallback";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./components/LoginPage";
+import { NotFound } from "./components/NotFound";
 import { ResetPasswordPage } from "./components/ResetPasswordPage";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { useBillReminders } from "./hooks/useBillReminders";
@@ -167,7 +168,7 @@ function InstallBanner() {
   const { canInstall, promptInstall, dismiss } = useInstallPrompt();
   if (!canInstall) return null;
   return (
-    <div className="flex items-center justify-center gap-3 bg-primary/10 border-b border-primary/20 px-4 py-1.5 text-xs font-medium text-primary">
+    <div className="print:hidden flex items-center justify-center gap-3 bg-primary/10 border-b border-primary/20 px-4 py-1.5 text-xs font-medium text-primary">
       <span>Install BudgetWise for quicker access and offline use.</span>
       <button
         type="button"
@@ -452,7 +453,7 @@ const routeTree = rootRoute.addChildren([
   ]),
 ]);
 
-const router = createRouter({ routeTree });
+const router = createRouter({ routeTree, defaultNotFoundComponent: NotFound });
 
 declare module "@tanstack/react-router" {
   interface Register {

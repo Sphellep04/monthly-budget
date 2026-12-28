@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   useQueries,
   useQuery,
@@ -18,6 +19,7 @@ import {
   removePendingExpense,
   runExclusiveFlush,
 } from "../lib/expenseOutbox";
+import { shiftMonth } from "../lib/monthMath";
 import type {
   Account,
   AccountInput,
@@ -155,6 +157,48 @@ export function useCreateBudget() {
       queryClient.invalidateQueries({ queryKey: ["all-budgets"] });
       queryClient.invalidateQueries({ queryKey: ["apply-recurring"] });
       queryClient.invalidateQueries({ queryKey: ["budgets-list"] });
+    },
+  });
+}
+
+/** Copies the month before's budgets, skipping names that already exist. */
+export function useCopyPreviousBudgets() {
+  const queryClient = useQueryClient();
+  const { actor } = useActorOrMock();
+  return useMutation({
+    mutationFn: async ({ year, month }: { year: number; month: number }) => {
+      if (!actor) throw new Error("Actor not ready");
+      const from = shiftMonth(year, month, -1);
+      const [source, existing] = await Promise.all([
+        actor.listBudgets(BigInt(from.year), BigInt(from.month)),
+        actor.listBudgets(BigInt(year), BigInt(month)),
+      ]);
+      const names = new Set(existing.map((b) => b.name.trim().toLowerCase()));
+      const missing = source.filter(
+        (b) => !names.has(b.name.trim().toLowerCase()),
+      );
+      await actor.createBudgets(
+        missing.map((b) => ({
+          name: b.name,
+          limitCents: b.limitCents,
+          color: b.color,
+          category: b.category,
+          rollover: b.rollover,
+          year: BigInt(year),
+          month: BigInt(month),
+        })),
+      );
+      return missing.length;
+    },
+    onSuccess: () => {
+      for (const key of [
+        "monthly-summary",
+        "all-budgets",
+        "budgets-list",
+        "apply-recurring",
+      ]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
     },
   });
 }
@@ -1377,6 +1421,25 @@ export function useGetExpensesInRange(
       return result as unknown as Expense[];
     },
     enabled: !!actor && !isFetching && enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useIncomeInRange(
+  startDate: string,
+  endDate: string,
+  enabled = true,
+) {
+  const { actor, isFetching } = useActorOrMock();
+  return useQuery<Income[]>({
+    // Under "income" so adding or editing income refreshes this too.
+    queryKey: ["income", "range", startDate, endDate],
+    queryFn: async () => {
+      if (!actor) throw new Error("Actor not ready");
+      return actor.listIncomeInRange(startDate, endDate);
+    },
+    enabled: !!actor && !isFetching && enabled,
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -6,12 +6,22 @@ interface MonthSelectorProps {
   year: number;
   month: number;
   onChange: (year: number, month: number) => void;
+  /** How many months past this one can be opened, e.g. to plan ahead. */
+  monthsAhead?: number;
 }
 
-export function MonthSelector({ year, month, onChange }: MonthSelectorProps) {
+export function MonthSelector({
+  year,
+  month,
+  onChange,
+  monthsAhead = 0,
+}: MonthSelectorProps) {
   const now = new Date();
   const isCurrentMonth =
     year === now.getFullYear() && month === now.getMonth() + 1;
+  const atLatest =
+    year * 12 + month >=
+    now.getFullYear() * 12 + now.getMonth() + 1 + monthsAhead;
   const [direction, setDirection] = useState<"left" | "right" | null>(null);
 
   function goBack() {
@@ -25,7 +35,7 @@ export function MonthSelector({ year, month, onChange }: MonthSelectorProps) {
   }
 
   function goForward() {
-    if (isCurrentMonth) return;
+    if (atLatest) return;
     setDirection("right");
     if (month === 12) {
       onChange(year + 1, 1);
@@ -54,7 +64,7 @@ export function MonthSelector({ year, month, onChange }: MonthSelectorProps) {
         Prev
       </Button>
 
-      <div className="flex items-center gap-2 px-3 min-w-[156px] justify-center overflow-hidden">
+      <div className="flex items-center gap-2 px-3 min-w-[156px] flex-1 justify-center overflow-hidden">
         <div className={`flex items-center gap-2 ${labelAnim}`}>
           <div className="flex flex-col items-center leading-none">
             <span className="text-sm font-semibold text-foreground font-display tracking-tight">
@@ -77,7 +87,7 @@ export function MonthSelector({ year, month, onChange }: MonthSelectorProps) {
         size="sm"
         className="h-8 px-2.5 text-xs rounded-lg hover:bg-muted transition-spring active:scale-95 disabled:opacity-30 text-muted-foreground"
         onClick={goForward}
-        disabled={isCurrentMonth}
+        disabled={atLatest}
         aria-label="Next month"
       >
         Next

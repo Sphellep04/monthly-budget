@@ -11,7 +11,13 @@ import { toast } from "sonner";
 import { BudgetForm, type BudgetFormValues } from "../components/BudgetForm";
 import { BudgetList } from "../components/BudgetList";
 import { MonthSelector } from "../components/MonthSelector";
-import { useBudgets, useCreateBudget } from "../hooks/useBudget";
+import {
+  useBudgets,
+  useCopyPreviousBudgets,
+  useCreateBudget,
+  useListBudgets,
+} from "../hooks/useBudget";
+import { shiftMonth } from "../lib/monthMath";
 import { formatCents, getMonthName } from "../types";
 
 export function BudgetsPage() {
@@ -26,6 +32,25 @@ export function BudgetsPage() {
   } = useBudgets(year, month);
   const createBudget = useCreateBudget();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const previous = shiftMonth(year, month, -1);
+  const { data: previousBudgets = [] } = useListBudgets(
+    previous.year,
+    previous.month,
+  );
+  const copyBudgets = useCopyPreviousBudgets();
+
+  async function handleCopy() {
+    try {
+      const count = await copyBudgets.mutateAsync({ year, month });
+      toast.success(
+        `Copied ${count} budget${count !== 1 ? "s" : ""} from ${getMonthName(previous.month)}`,
+      );
+    } catch {
+      toast.error("Couldn't copy the budgets", {
+        description: "Nothing was added. Please try again.",
+      });
+    }
+  }
 
   const totalLimit = budgets.reduce((acc, b) => acc + Number(b.limitCents), 0);
 
@@ -78,11 +103,34 @@ export function BudgetsPage() {
       <MonthSelector
         year={year}
         month={month}
+        monthsAhead={1}
         onChange={(y, m) => {
           setYear(y);
           setMonth(m);
         }}
       />
+
+      {/* Start a new month from the last one */}
+      {!isLoading &&
+        !isError &&
+        budgets.length === 0 &&
+        previousBudgets.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/5 px-5 py-4">
+            <p className="text-sm text-foreground">
+              Start {getMonthName(month)} with {getMonthName(previous.month)}'s{" "}
+              {previousBudgets.length} budget
+              {previousBudgets.length !== 1 ? "s" : ""}. You can change the
+              limits afterwards.
+            </p>
+            <Button
+              onClick={handleCopy}
+              disabled={copyBudgets.isPending}
+              className="self-start sm:self-auto shrink-0"
+            >
+              {copyBudgets.isPending ? "Copying…" : "Copy budgets"}
+            </Button>
+          </div>
+        )}
 
       {/* Summary strip */}
       {!isLoading && budgets.length > 0 && (

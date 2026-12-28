@@ -85,6 +85,8 @@ export interface Backend {
   createAccount(input: AccountInput): Promise<Account>;
   createBillPayment(input: BillPaymentInput): Promise<BillPayment>;
   createBudget(input: BudgetInput): Promise<Budget>;
+  /** Adds them all, or none if anything goes wrong. */
+  createBudgets(inputs: BudgetInput[]): Promise<void>;
   createBudgetTemplate(input: BudgetTemplateInput): Promise<BudgetTemplate>;
   createCategory(name: string): Promise<Category>;
   createExpense(input: ExpenseInput): Promise<Expense>;
@@ -164,6 +166,7 @@ export interface Backend {
   listExpenses(budgetId: bigint): Promise<Expense[]>;
   listExpensesWithReceipts(): Promise<Expense[]>;
   listIncome(year: bigint, month: bigint): Promise<Income[]>;
+  listIncomeInRange(startDate: string, endDate: string): Promise<Income[]>;
   listNotes(): Promise<Note[]>;
   listRecurringIncomes(): Promise<RecurringIncome[]>;
   listRecurringTemplates(budgetId: bigint): Promise<RecurringTemplate[]>;

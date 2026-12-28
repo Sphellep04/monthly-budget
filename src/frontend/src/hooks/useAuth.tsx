@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { authErrorMessage } from "../lib/authError";
 import { clearPersistedQueries } from "../lib/queryPersister";
 import { supabase } from "../lib/supabaseClient";
 
@@ -95,11 +96,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email,
           password,
         });
-        return { error: error?.message ?? null };
+        return { error: authErrorMessage(error) };
       },
       signUp: async (email, password) => {
         const { error } = await supabase.auth.signUp({ email, password });
-        return { error: error?.message ?? null };
+        return { error: authErrorMessage(error) };
       },
       signOut: async () => {
         await supabase.auth.signOut();
@@ -108,14 +109,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,
         });
-        return { error: error?.message ?? null };
+        return { error: authErrorMessage(error) };
       },
       updatePassword: async (newPassword) => {
         const { error } = await supabase.auth.updateUser({
           password: newPassword,
         });
         if (!error) setIsPasswordRecovery(false);
-        return { error: error?.message ?? null };
+        return { error: authErrorMessage(error) };
       },
       deleteAccount: async () => {
         // Runs server-side (supabase/functions/delete-account) because
@@ -123,7 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // never be shipped to the browser. Row deletion cascades from that.
         const { error } = await supabase.functions.invoke("delete-account");
         if (!error) await supabase.auth.signOut();
-        return { error: error?.message ?? null };
+        return { error: authErrorMessage(error) };
       },
     }),
     [session, isInitializing, isPasswordRecovery],
