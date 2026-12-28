@@ -185,7 +185,8 @@ export function spendingByBudget(
       if (month < range.start.slice(0, 7) || month > range.end.slice(0, 7))
         continue;
       const l = line(b.name);
-      l.limitCents = (l.limitCents ?? 0n) + b.limitCents;
+      // A zero limit means none was set, not "spend nothing".
+      if (b.limitCents > 0n) l.limitCents = (l.limitCents ?? 0n) + b.limitCents;
     }
   }
 

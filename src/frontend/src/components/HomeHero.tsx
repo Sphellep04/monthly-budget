@@ -9,6 +9,10 @@ import { formatMoney, getMonthName } from "../types";
 const ROUND_BUTTON =
   "flex items-center justify-center w-11 h-11 rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-md transition active:scale-95 hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-35";
 
+/** Three amounts share one row on a phone, so cents are left to the detail. */
+const whole = (cents: bigint) =>
+  formatMoney(Math.round(Number(cents) / 100) * 100);
+
 function HeroStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
@@ -46,8 +50,15 @@ export function HomeHero({
   const leftCents = summary
     ? Number(summary.totalBudgetCents - summary.totalSpentCents)
     : 0;
-  const isOver = leftCents < 0;
-  const big = formatMoney(Math.abs(leftCents));
+  // Months filled in from a bank statement can have spending but no limits.
+  const noLimits =
+    !!summary &&
+    summary.totalBudgetCents === 0n &&
+    summary.totalSpentCents > 0n;
+  const isOver = !noLimits && leftCents < 0;
+  const big = formatMoney(
+    noLimits ? summary.totalSpentCents : Math.abs(leftCents),
+  );
   const pace = computeDailyPace(year, month, leftCents);
   const incomeCents = summary?.totalIncomeCents ?? 0n;
   const savedCents = summary ? incomeCents - summary.totalSpentCents : 0n;
@@ -56,13 +67,15 @@ export function HomeHero({
     ? ""
     : summary.budgets.length === 0
       ? "Add a budget to get started"
-      : isOver
-        ? "More than you planned for this month"
-        : pace
-          ? pace.daysLeft === 1
-            ? "Last day of the month"
-            : `${formatMoney(Math.floor(pace.perDayCents))} a day for ${pace.daysLeft} days`
-          : `of ${formatMoney(summary.totalBudgetCents)} planned`;
+      : noLimits
+        ? "No limits were set for this month"
+        : isOver
+          ? "More than you planned for this month"
+          : pace
+            ? pace.daysLeft === 1
+              ? "Last day of the month"
+              : `${formatMoney(Math.floor(pace.perDayCents))} a day for ${pace.daysLeft} days`
+            : `of ${formatMoney(summary.totalBudgetCents)} planned`;
 
   return (
     <header className="relative isolate overflow-hidden bg-[#033F29] text-white rounded-b-[2.5rem] md:rounded-[2.5rem] -mt-[env(safe-area-inset-top,0px)] pt-[env(safe-area-inset-top,0px)] md:mt-0 md:pt-0">
@@ -107,7 +120,11 @@ export function HomeHero({
         ) : (
           <>
             <p className="text-lg text-white/90">
-              {isOver ? "Over your budgets by" : "Left to spend"}
+              {noLimits
+                ? "Spent"
+                : isOver
+                  ? "Over your budgets by"
+                  : "Left to spend"}
             </p>
             <h1
               className={cn(
@@ -128,15 +145,15 @@ export function HomeHero({
         <div className="grid grid-cols-3 gap-3 rounded-[1.6rem] border border-white/25 bg-[#033F29]/70 px-4 py-3.5 backdrop-blur-xl md:max-w-xl md:px-6">
           <HeroStat
             label="Income"
-            value={incomeCents > 0n ? formatMoney(incomeCents) : "None yet"}
+            value={incomeCents > 0n ? whole(incomeCents) : "None yet"}
           />
           <HeroStat
             label="Spent"
-            value={formatMoney(summary?.totalSpentCents ?? 0n)}
+            value={whole(summary?.totalSpentCents ?? 0n)}
           />
           <HeroStat
             label="Saved"
-            value={incomeCents > 0n ? formatMoney(savedCents) : "-"}
+            value={incomeCents > 0n ? whole(savedCents) : "-"}
           />
         </div>
       </div>

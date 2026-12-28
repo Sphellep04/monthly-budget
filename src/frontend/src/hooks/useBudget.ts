@@ -9,9 +9,13 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import type {
   Backend,
+  BudgetInput,
   BulkCreateExpensesInput,
+  ExpenseInput,
   SplitExpenseInput,
 } from "../backends/Backend";
+import type { TransactionKind } from "../lib/bankStatement";
+import { suggestColor } from "../lib/categoryStyle";
 import {
   enqueuePendingExpense,
   listPendingExpenses,
@@ -20,6 +24,7 @@ import {
   runExclusiveFlush,
 } from "../lib/expenseOutbox";
 import { shiftMonth } from "../lib/monthMath";
+import { budgetFor } from "../lib/statementSort";
 import type {
   Account,
   AccountInput,
@@ -242,6 +247,130 @@ export function useCopyPreviousBudgets() {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
     },
+  });
+}
+
+/** Adds limits for a month: new budgets, and any that had no limit yet. */
+export function useApplySuggestedLimits() {
+  const queryClient = useQueryClient();
+  const { actor } = useActorOrMock();
+  return useMutation({
+    mutationFn: async ({
+      year,
+      month,
+      limits,
+    }: {
+      year: number;
+      month: number;
+      limits: { name: string; category: string; limitCents: number }[];
+    }) => {
+      if (!actor) throw new Error("Actor not ready");
+      const existing = await actor.listBudgets(BigInt(year), BigInt(month));
+      const known = new Map(
+        existing.map((b) => [b.name.trim().toLowerCase(), b]),
+      );
+      const taken = existing.map((b) => b.color);
+      const missing: BudgetInput[] = [];
+      for (const l of limits) {
+        const found = known.get(l.name.trim().toLowerCase());
+        if (found) {
+          if (found.limitCents > 0n) continue;
+          await actor.updateBudget(found.id, {
+            name: found.name,
+            category: found.category,
+            color: found.color,
+            rollover: found.rollover,
+            year: found.year,
+            month: found.month,
+            limitCents: BigInt(l.limitCents),
+          });
+          continue;
+        }
+        const color = suggestColor(l.category, taken);
+        taken.push(color);
+        missing.push({
+          name: l.name,
+          category: l.category,
+          color,
+          limitCents: BigInt(l.limitCents),
+          year: BigInt(year),
+          month: BigInt(month),
+          rollover: false,
+        });
+      }
+      await actor.createBudgets(missing);
+    },
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+}
+
+export interface StatementImport {
+  expenses: {
+    date: string;
+    amountCents: bigint;
+    label: string;
+    kind: TransactionKind;
+    category: string;
+  }[];
+  incomes: IncomeInput[];
+}
+
+/** Files each expense under its month's budget, making any that are missing. */
+export function useImportStatement() {
+  const queryClient = useQueryClient();
+  const { actor } = useActorOrMock();
+  return useMutation({
+    mutationFn: async ({ expenses, incomes }: StatementImport) => {
+      if (!actor) throw new Error("Actor not ready");
+      const byMonth = new Map<string, StatementImport["expenses"]>();
+      for (const e of expenses) {
+        const key = e.date.slice(0, 7);
+        byMonth.set(key, [...(byMonth.get(key) ?? []), e]);
+      }
+      const filed: ExpenseInput[] = [];
+      for (const [key, list] of byMonth) {
+        const year = BigInt(key.slice(0, 4));
+        const month = BigInt(Number(key.slice(5, 7)));
+        let budgets = await actor.listBudgets(year, month);
+        const missing = [
+          ...new Set(
+            list.filter((e) => !budgetFor(e, budgets)).map((e) => e.category),
+          ),
+        ];
+        if (missing.length > 0) {
+          const taken = budgets.map((b) => b.color);
+          await actor.createBudgets(
+            missing.map((category) => {
+              const color = suggestColor(category, taken);
+              taken.push(color);
+              return {
+                name: category,
+                category,
+                color,
+                limitCents: 0n,
+                year,
+                month,
+                rollover: false,
+              };
+            }),
+          );
+          budgets = await actor.listBudgets(year, month);
+        }
+        for (const e of list) {
+          const budget = budgetFor(e, budgets);
+          if (!budget) throw new Error(`No budget for ${e.category}`);
+          filed.push({
+            budgetId: budget.id,
+            date: e.date,
+            amountCents: e.amountCents,
+            notes: e.label,
+          });
+        }
+      }
+      await actor.importTransactions(filed, incomes);
+    },
+    // Even after a failure, so a retry sees what was already saved.
+    onSettled: () => queryClient.invalidateQueries(),
   });
 }
 

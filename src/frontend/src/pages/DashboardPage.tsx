@@ -227,7 +227,7 @@ export function DashboardPage() {
           )}
           <div className="grid gap-5">
             {isCurrentMonth && <NextBillCard />}
-            {hasBudgets && (
+            {budgets.some((s) => s.budget.limitCents > 0n) && (
               <AlertsPanel
                 summaries={budgets}
                 alertThreshold={alertThreshold}

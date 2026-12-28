@@ -23,6 +23,7 @@ const NAV_MAIN: NavItem[] = [
   { label: "Year in review", href: "/annual-summary" },
   { label: "Insights", href: "/insights" },
   { label: "Bills", href: "/bills" },
+  { label: "Bank statement", href: "/statement" },
 ];
 
 const NAV_TOOLS: NavItem[] = [

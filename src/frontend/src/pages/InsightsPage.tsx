@@ -1,7 +1,10 @@
-﻿import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "motion/react";
+import { useState } from "react";
 import { PageTitle } from "../components/Art";
+import { MonthReview } from "../components/MonthReview";
+import { MonthSelector } from "../components/MonthSelector";
 import { QueryErrorState } from "../components/QueryErrorState";
 import {
   useCategoryBreakdown,
@@ -11,6 +14,7 @@ import {
 } from "../hooks/useBudget";
 import type { Insight } from "../lib/insights";
 import { computeInsights } from "../lib/insights";
+import { getMonthName } from "../types";
 
 // ─── Colour maps ──────────────────────────────────────────────────────────────
 
@@ -92,38 +96,22 @@ function InsightsLoader() {
   );
 }
 
-// ─── Empty State ──────────────────────────────────────────────────────────────
-
-function EmptyInsights() {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex flex-col items-center justify-center py-24 text-center px-6"
-    >
-      <h3 className="text-lg font-semibold font-display text-foreground mb-2">
-        No insights yet
-      </h3>
-      <p className="text-sm text-muted-foreground max-w-sm leading-relaxed">
-        Keep tracking your expenses - insights will appear as patterns emerge
-        across your spending history.
-      </p>
-    </motion.div>
-  );
-}
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function InsightsPage() {
   const now = new Date();
-  const currYear = now.getFullYear();
-  const currMonth = now.getMonth() + 1;
+  const trend12 = useMonthlyTrend(12);
+  const [picked, setPicked] = useState<{ year: number; month: number }>();
+  // Opens on the latest month that has any spending in it.
+  const latest = trend12.data?.filter((p) => p.totalSpentCents > 0n).at(-1);
+  const currYear = picked?.year ?? Number(latest?.year ?? now.getFullYear());
+  const currMonth =
+    picked?.month ?? Number(latest?.month ?? now.getMonth() + 1);
   const prevMonth = currMonth === 1 ? 12 : currMonth - 1;
   const prevYear = currMonth === 1 ? currYear - 1 : currYear;
   const prevPrevMonth = prevMonth === 1 ? 12 : prevMonth - 1;
   const prevPrevYear = prevMonth === 1 ? prevYear - 1 : prevYear;
 
-  const trend12 = useMonthlyTrend(12);
   const breakdownCurr = useCategoryBreakdown(currYear, currMonth);
   const breakdownPrev = useCategoryBreakdown(prevYear, prevMonth);
   const breakdownPrevPrev = useCategoryBreakdown(prevPrevYear, prevPrevMonth);
@@ -193,53 +181,38 @@ export function InsightsPage() {
         >
           <PageTitle
             title="Insights"
-            sub="Patterns found in your spending"
+            sub="What your money is telling you"
             art="idea"
           />
         </motion.div>
       </div>
 
       {/* Content */}
-      <div className="px-6 py-6 max-w-7xl mx-auto">
+      <div className="px-4 md:px-6 py-6 max-w-7xl mx-auto">
+        <div className="max-w-3xl mx-auto space-y-6 mb-8">
+          <MonthSelector
+            year={currYear}
+            month={currMonth}
+            onChange={(year, month) => setPicked({ year, month })}
+          />
+          <MonthReview year={currYear} month={currMonth} />
+          {insights.length > 0 && (
+            <h2 className="font-display text-xl font-bold tracking-tight">
+              Patterns around {getMonthName(currMonth)}
+            </h2>
+          )}
+        </div>
         {isError ? (
           <QueryErrorState onRetry={retryAll} />
         ) : isLoading ? (
           <InsightsLoader />
-        ) : insights.length === 0 ? (
-          <EmptyInsights />
-        ) : (
+        ) : insights.length === 0 ? null : (
           <>
-            <div className="flex items-center gap-2 mb-5">
-              <span className="text-sm text-muted-foreground">
-                {insights.length} insight{insights.length !== 1 ? "s" : ""}{" "}
-                detected
-              </span>
-              <Badge
-                variant="outline"
-                className="text-xs border-primary/30 text-primary bg-primary/8"
-              >
-                Updated now
-              </Badge>
-            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {insights.map((insight, i) => (
                 <InsightCard key={insight.id} insight={insight} index={i} />
               ))}
             </div>
-
-            {/* Callout */}
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: insights.length * 0.07 + 0.15 }}
-              className="mt-8 bg-muted/40 border border-border rounded-2xl px-5 py-4"
-            >
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                Insights are recalculated every time you visit this page using
-                your latest expense data. Add more expenses across multiple
-                months to see more detailed patterns.
-              </p>
-            </motion.div>
           </>
         )}
       </div>

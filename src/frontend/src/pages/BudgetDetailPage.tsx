@@ -156,7 +156,8 @@ export function BudgetDetailPage() {
   const status = getBudgetStatus(summary);
   const spentCents = summary.totalSpentCents;
   const limitCents = summary.budget.limitCents + summary.rolloverCents;
-  const remainingCents = limitCents - spentCents;
+  const noLimit = limitCents <= 0n;
+  const remainingCents = noLimit ? 0n : limitCents - spentCents;
   const pctNum =
     Number(limitCents) > 0
       ? Math.round((Number(spentCents) / Number(limitCents)) * 100)
@@ -194,7 +195,8 @@ export function BudgetDetailPage() {
         </h1>
         <p className="text-base text-foreground/80">
           {getMonthName(Number(summary.budget.month))}{" "}
-          {Number(summary.budget.year)}, {STATUS_LABEL[status].toLowerCase()}
+          {Number(summary.budget.year)},{" "}
+          {noLimit ? "no limit set" : STATUS_LABEL[status].toLowerCase()}
         </p>
       </div>
 
@@ -210,14 +212,18 @@ export function BudgetDetailPage() {
               },
               {
                 label: "Limit",
-                value: formatMoney(limitCents),
+                value: noLimit ? "None" : formatMoney(limitCents),
                 className: "text-muted-foreground",
               },
               {
                 label: remainingCents >= BigInt(0) ? "Remaining" : "Over by",
-                value: formatMoney(
-                  remainingCents < BigInt(0) ? -remainingCents : remainingCents,
-                ),
+                value: noLimit
+                  ? "-"
+                  : formatMoney(
+                      remainingCents < BigInt(0)
+                        ? -remainingCents
+                        : remainingCents,
+                    ),
                 className:
                   remainingCents < BigInt(0)
                     ? "text-destructive"
@@ -247,12 +253,18 @@ export function BudgetDetailPage() {
           )}
 
           {/* Progress bar */}
-          <AnimatedProgressBar
-            spentCents={spentCents}
-            limitCents={limitCents}
-            status={status}
-            pctNum={pctNum}
-          />
+          {noLimit ? (
+            <p className="text-sm text-muted-foreground">
+              This budget has no limit yet. Tap Edit to set one.
+            </p>
+          ) : (
+            <AnimatedProgressBar
+              spentCents={spentCents}
+              limitCents={limitCents}
+              status={status}
+              pctNum={pctNum}
+            />
+          )}
         </div>
       </div>
 

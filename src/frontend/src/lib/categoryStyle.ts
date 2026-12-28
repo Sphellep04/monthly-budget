@@ -16,6 +16,9 @@ export const CATEGORY_COLORS: Record<string, string> = {
   Health: "#C42B45",
   Travel: "#0B6672",
   Education: "#8F5A24",
+  Cash: "#6F8A1E",
+  "Sent to people": "#B0578D",
+  "Bank fees": "#3F4A8A",
   Other: "#5F7285",
 };
 
@@ -64,6 +67,9 @@ const CATEGORY_ART: Record<string, ArtName> = {
   Health: "heart",
   Travel: "case",
   Education: "books",
+  Cash: "coins",
+  "Sent to people": "wallet",
+  "Bank fees": "receipt",
 };
 
 /** Whole words only, so "Carpet" isn't a car and "Current" isn't rent. */

@@ -22,6 +22,8 @@ export function GapComparisonCard({
   const prevSummary = useMonthlySummary(prevY, prevM);
 
   if (!gapSummary.data || !prevSummary.data) return null;
+  // Without limits there is no gap to speak of.
+  if (gapSummary.data.totalBudgetCents === 0n) return null;
 
   const gap = computeGapComparison({
     label: getMonthName(gapM),

@@ -1111,6 +1111,42 @@ export function createSupabaseBackend(userId: string): Backend {
       return mapExpenses(inserted);
     },
 
+    async importTransactions(expenses: ExpenseInput[], incomes: IncomeInput[]) {
+      if (expenses.length > 0) {
+        unwrap(
+          await supabase
+            .from("expenses")
+            .insert(
+              expenses.map((e) => ({
+                owner: userId,
+                budget_id: e.budgetId,
+                date: e.date,
+                amount_cents: e.amountCents.toString(),
+                notes: e.notes ?? null,
+                receipt_url: null,
+              })),
+            )
+            .select("id"),
+        );
+      }
+      if (incomes.length > 0) {
+        unwrap(
+          await supabase
+            .from("incomes")
+            .insert(
+              incomes.map((i) => ({
+                owner: userId,
+                source: i.source,
+                amount_cents: i.amountCents.toString(),
+                date: i.date,
+                notes: i.notes ?? null,
+              })),
+            )
+            .select("id"),
+        );
+      }
+    },
+
     async createIncome(input: IncomeInput) {
       const inserted = unwrap(
         await supabase
