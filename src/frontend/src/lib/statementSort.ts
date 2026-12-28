@@ -49,25 +49,30 @@ const daysApart = (a: string, b: string) =>
 
 /**
  * Pairs each line with at most one entry already saved for the same amount
- * within three days, so two equal purchases still count as two.
+ * within three days, so two equal purchases still count as two. A recurring
+ * item is added on its due day, whenever it's really paid, so that one can
+ * match anywhere in the month.
  */
 function findDuplicates(
   lines: StatementLine[],
-  saved: { date: string; amountCents: bigint }[],
+  saved: { date: string; amountCents: bigint; recurring: boolean }[],
 ): Set<StatementLine> {
   const free = new Set(saved);
   const found = new Set<StatementLine>();
   // Exact days first, so a near match can't take another line's partner.
-  for (const reach of [0, 3]) {
+  for (const reach of [0, 3, "month"] as const) {
     for (const line of lines) {
       if (found.has(line)) continue;
       for (const entry of free) {
         if (
           entry.amountCents === line.amountCents &&
-          Math.min(
-            daysApart(entry.date, line.date),
-            daysApart(entry.date, line.posted),
-          ) <= reach
+          (reach === "month"
+            ? entry.recurring &&
+              entry.date.slice(0, 7) === line.date.slice(0, 7)
+            : Math.min(
+                daysApart(entry.date, line.date),
+                daysApart(entry.date, line.posted),
+              ) <= reach)
         ) {
           free.delete(entry);
           found.add(line);
@@ -82,17 +87,17 @@ function findDuplicates(
 export function sortStatement(
   lines: StatementLine[],
   rules: CategoryRule[],
-  expenses: Pick<Expense, "date" | "amountCents">[],
-  incomes: Pick<Income, "date" | "amountCents">[],
+  expenses: Pick<Expense, "date" | "amountCents" | "recurringTemplateId">[],
+  incomes: Pick<Income, "date" | "amountCents" | "recurringIncomeId">[],
 ): SortedLine[] {
   const duplicates = new Set([
     ...findDuplicates(
       lines.filter((l) => l.direction === "out"),
-      expenses,
+      expenses.map((e) => ({ ...e, recurring: e.recurringTemplateId != null })),
     ),
     ...findDuplicates(
       lines.filter((l) => l.direction === "in"),
-      incomes,
+      incomes.map((i) => ({ ...i, recurring: i.recurringIncomeId != null })),
     ),
   ]);
   return lines.map((line, id) => {
