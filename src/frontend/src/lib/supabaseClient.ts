@@ -9,4 +9,12 @@ if (!url || !anonKey) {
   );
 }
 
+/**
+ * Read before the client exists, because it clears the address and announces
+ * the recovery only once, which can be before the app is listening.
+ */
+export const openedFromResetLink = /[#&]type=recovery(&|$)/.test(
+  globalThis.location?.hash ?? "",
+);
+
 export const supabase = createClient(url, anonKey);
