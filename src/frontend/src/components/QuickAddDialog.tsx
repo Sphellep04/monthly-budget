@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Link } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   type ClipboardEvent,
@@ -254,6 +255,17 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
             <TabsTrigger value="image">Paste / upload image</TabsTrigger>
           </TabsList>
         </Tabs>
+
+        <p className="text-sm text-muted-foreground">
+          Have a whole month?{" "}
+          <Link
+            to="/statement"
+            onClick={() => handleClose(false)}
+            className="font-semibold text-primary hover:underline"
+          >
+            Add a bank statement
+          </Link>
+        </p>
 
         {mode === "text" ? (
           <textarea

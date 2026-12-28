@@ -66,6 +66,17 @@ export default defineConfig({
             handler: "NetworkOnly",
           },
           {
+            // The PDF reader for bank statements (over 1 MB) is only fetched
+            // the first time one is opened, then kept for offline use.
+            urlPattern: /\/assets\/pdf\.worker.*\.mjs$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "pdf-reader-cache",
+              expiration: { maxEntries: 2 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             // Tesseract.js fetches its OCR engine (wasm core) and trained
             // language data from a CDN at runtime - several MB on first scan.
             // Cache them so repeat scans, including offline ones, don't re-fetch.

@@ -13,7 +13,8 @@ export function BudgetCard({
   const limitCents = budget.limitCents + rolloverCents;
   const pct =
     limitCents > 0n ? (Number(totalSpentCents) / Number(limitCents)) * 100 : 0;
-  const isOver = remainingCents < 0n;
+  const noLimit = limitCents <= 0n;
+  const isOver = !noLimit && remainingCents < 0n;
   const isNear =
     !isOver &&
     remainingCents > 0n &&
@@ -34,9 +35,11 @@ export function BudgetCard({
         {budget.name}
       </span>
       <span className="font-display text-[1.35rem] leading-tight font-bold tracking-tight tabular-nums text-foreground">
-        {remainingCents === 0n
-          ? "All used"
-          : formatMoney(isOver ? -remainingCents : remainingCents)}
+        {noLimit
+          ? formatMoney(totalSpentCents)
+          : remainingCents === 0n
+            ? "All used"
+            : formatMoney(isOver ? -remainingCents : remainingCents)}
       </span>
       <span
         className={cn(
@@ -48,11 +51,13 @@ export function BudgetCard({
               : "text-foreground/80",
         )}
       >
-        {isOver
-          ? "over budget"
-          : isNear
-            ? "left, nearly used"
-            : `of ${formatMoney(limitCents)}${remainingCents === 0n ? "" : " left"}`}
+        {noLimit
+          ? "spent, no limit set"
+          : isOver
+            ? "over budget"
+            : isNear
+              ? "left, nearly used"
+              : `of ${formatMoney(limitCents)}${remainingCents === 0n ? "" : " left"}`}
       </span>
       <span
         aria-hidden="true"

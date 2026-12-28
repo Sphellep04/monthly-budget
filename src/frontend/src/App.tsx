@@ -26,6 +26,9 @@ import {
 import { useInstallPrompt } from "./hooks/useInstallPrompt";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
 
+const StatementPage = lazy(() =>
+  import("./pages/StatementPage").then((m) => ({ default: m.StatementPage })),
+);
 const DashboardPage = lazy(() =>
   import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })),
 );
@@ -350,6 +353,16 @@ const insightsRoute = createRoute({
   ),
 });
 
+const statementRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "/statement",
+  component: () => (
+    <Suspense fallback={<PageLoader />}>
+      <StatementPage />
+    </Suspense>
+  ),
+});
+
 const searchRoute = createRoute({
   getParentRoute: () => layoutRoute,
   path: "/search",
@@ -441,6 +454,7 @@ const routeTree = rootRoute.addChildren([
       notesRoute,
       annualSummaryRoute,
       insightsRoute,
+      statementRoute,
       searchRoute,
       reportsRoute,
       billsRoute,

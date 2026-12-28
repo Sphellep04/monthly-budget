@@ -23,7 +23,9 @@ A personal finance app for tracking monthly budgets and expenses. Built with a R
 - **Net savings** - real income-minus-expenses figure on the Dashboard, alongside budget utilization
 - **Bill reminders** - optional browser notifications for bills due within 3 days
 - **Backup & restore** - export/import all your data as a JSON file
-- **Bank statement import** - bulk-add expenses from CSV (handles a few header rows before the real columns, and separate Debit/Credit columns) or OFX/QFX, or download a month's breakdown as CSV
+- **Bank statements** - open an FNB Namibia PDF (or CSV/OFX) and it sorts every transaction into categories, skips what's already in the app, checks the total against the closing balance and remembers your corrections. The file is read on the device and never uploaded
+- **Monthly review** - says where the money is going wrong (payday spending, fees, cash, eating out, categories above normal), what a change is worth, and suggests limits for the next month. Plain rules on your own figures, no AI service
+- **Import into one budget** - bulk-add expenses from CSV (handles a few header rows before the real columns, and separate Debit/Credit columns) or OFX/QFX, or download a month's breakdown as CSV
 - **Quick Add** - paste a bank SMS/push notification (or a screenshot of one) and the amount, date, and merchant are pulled out automatically for you to check before saving; nothing about the image itself is stored, only the extracted text
 - **Auto-categorization** - expenses get a suggested budget from the merchant name, learning from the categories you actually pick so it gets better with use
 - **Undo on delete** - deleting an expense or category shows a brief Undo toast instead of deleting instantly

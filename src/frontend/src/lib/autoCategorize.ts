@@ -17,6 +17,9 @@ export const DEFAULT_MERCHANT_RULES: Record<string, string> = {
   "fruit and veg": "Groceries",
   woermann: "Groceries",
   "food lovers": "Groceries",
+  usave: "Groceries",
+  choppies: "Groceries",
+  supermark: "Groceries",
   shell: "Transportation",
   engen: "Transportation",
   puma: "Transportation",
@@ -24,10 +27,14 @@ export const DEFAULT_MERCHANT_RULES: Record<string, string> = {
   bolt: "Transportation",
   taxi: "Transportation",
   uber: "Transportation",
+  yango: "Transportation",
+  lefa: "Transportation",
   intercape: "Transportation",
   mtc: "Utilities",
   "tn mobile": "Utilities",
   telecom: "Utilities",
+  paratus: "Utilities",
+  airtime: "Utilities",
   nampower: "Utilities",
   namwater: "Utilities",
   electricity: "Utilities",
@@ -39,8 +46,9 @@ export const DEFAULT_MERCHANT_RULES: Record<string, string> = {
   debonairs: "Dining Out",
   steers: "Dining Out",
   starbucks: "Dining Out",
-  restaurant: "Dining Out",
+  restaur: "Dining Out",
   cafe: "Dining Out",
+  "apple.com/bil": "Entertainment",
   netflix: "Entertainment",
   showmax: "Entertainment",
   dstv: "Entertainment",
@@ -58,6 +66,13 @@ export const DEFAULT_MERCHANT_RULES: Record<string, string> = {
   "mr price": "Shopping",
   edgars: "Shopping",
   woolworths: "Shopping",
+  markham: "Shopping",
+  truworths: "Shopping",
+  foschini: "Shopping",
+  legit: "Shopping",
+  sportscene: "Shopping",
+  totalsports: "Shopping",
+  "incredible connection": "Shopping",
   rent: "Housing",
   landlord: "Housing",
   "school fees": "Education",
@@ -96,12 +111,28 @@ export function suggestCategory(
   }
 
   for (const [keyword, category] of Object.entries(DEFAULT_MERCHANT_RULES)) {
-    if (lower.includes(keyword)) {
+    if (mentions(lower, keyword)) {
       return { category, source: "default", matchedKeyword: keyword };
     }
   }
 
   return null;
+}
+
+/**
+ * True when `keyword` starts a word in the text. Short ones have to be the
+ * whole word, so "current account" isn't rent and "Pepsi" isn't PEP.
+ */
+function mentions(text: string, keyword: string): boolean {
+  const isWordChar = (c = "") => /[a-z0-9]/.test(c);
+  let at = text.indexOf(keyword);
+  while (at !== -1) {
+    const after = text[at + keyword.length];
+    if (!isWordChar(text[at - 1]) && (keyword.length > 5 || !isWordChar(after)))
+      return true;
+    at = text.indexOf(keyword, at + 1);
+  }
+  return false;
 }
 
 /**

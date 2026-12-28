@@ -93,6 +93,11 @@ export interface Backend {
   createExpensesBulk(input: BulkCreateExpensesInput): Promise<Expense[]>;
   createSplitExpense(input: SplitExpenseInput): Promise<Expense[]>;
   createIncome(input: IncomeInput): Promise<Income>;
+  /** Adds a statement's expenses together, then its income together. */
+  importTransactions(
+    expenses: ExpenseInput[],
+    incomes: IncomeInput[],
+  ): Promise<void>;
   createNote(title: string, content: string): Promise<Note>;
   createRecurringIncome(input: RecurringIncomeInput): Promise<RecurringIncome>;
   createRecurringTemplate(

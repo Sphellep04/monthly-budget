@@ -334,5 +334,8 @@ export const CATEGORIES: string[] = [
   "Health",
   "Travel",
   "Education",
+  "Cash",
+  "Sent to people",
+  "Bank fees",
   "Other",
 ];

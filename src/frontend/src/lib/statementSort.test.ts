@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import type { StatementLine } from "./bankStatement";
+import {
+  budgetFor,
+  categoryFor,
+  ruleKeyword,
+  sortStatement,
+} from "./statementSort";
+
+const line = (over: Partial<StatementLine> = {}): StatementLine => ({
+  posted: "2026-03-05",
+  date: "2026-03-04",
+  label: "Checkers Grove",
+  kind: "purchase",
+  direction: "out",
+  amountCents: 10000n,
+  balanceCents: null,
+  chargeCents: 0n,
+  ...over,
+});
+
+describe("sorting a statement", () => {
+  it("uses the shop, then the kind of payment, then Unplanned", () => {
+    expect(categoryFor(line(), [])).toBe("Groceries");
+    expect(
+      categoryFor(line({ kind: "cash", label: "Cashback at Spar" }), []),
+    ).toBe("Cash");
+    expect(categoryFor(line({ label: "Zzz" }), [])).toBe("Unplanned");
+  });
+
+  it("follows what was learned about a person's number", () => {
+    const rent = line({ kind: "person", label: "Pay2Cell to 081 123 4567" });
+    const keyword = ruleKeyword(rent) as string;
+    expect(keyword).toBe("081 123 4567");
+    const rules = [{ id: 1n, keyword, category: "Housing" }];
+    expect(categoryFor(rent, rules)).toBe("Housing");
+    expect(
+      categoryFor({ ...rent, label: "Pay2Cell to 081 999 9999" }, rules),
+    ).toBe("Sent to people");
+  });
+
+  it("remembers a shop by enough of its name", () => {
+    expect(ruleKeyword({ label: "Checkers Grove" })).toBe("checkers");
+    expect(ruleKeyword({ label: "Mr Price Home" })).toBe("mr price");
+  });
+
+  it("leaves out what's already saved, one for one", () => {
+    const sorted = sortStatement(
+      [line(), line(), line({ amountCents: 5000n })],
+      [],
+      [{ date: "2026-03-02", amountCents: 10000n }],
+      [],
+    );
+    expect(sorted.map((l) => l.duplicate)).toEqual([true, false, false]);
+    expect(sorted.map((l) => l.include)).toEqual([false, true, true]);
+  });
+
+  it("doesn't match money in with money out, and skips own transfers", () => {
+    const [income, own] = sortStatement(
+      [
+        line({ direction: "in", kind: "income" }),
+        line({ kind: "transfer", amountCents: 1n }),
+      ],
+      [],
+      [{ date: "2026-03-04", amountCents: 10000n }],
+      [],
+    );
+    expect(income.include).toBe(true);
+    expect(own.include).toBe(false);
+  });
+
+  it("puts airtime in the phone budget, not the water one", () => {
+    const budgets = [
+      { name: "Water", category: "Utilities" },
+      { name: "Phone and data", category: "Utilities" },
+    ];
+    const airtime = {
+      category: "Utilities",
+      label: "Airtime 081 123 4567",
+      kind: "airtime" as const,
+    };
+    expect(budgetFor(airtime, budgets)?.name).toBe("Phone and data");
+    expect(budgetFor({ ...airtime, category: "Cash" }, budgets)).toBeNull();
+  });
+});
