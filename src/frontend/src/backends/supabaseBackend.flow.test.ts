@@ -235,3 +235,21 @@ describe("split expense receipts", () => {
     expect(removedFiles).toEqual(["me/slip.jpg"]);
   });
 });
+
+describe("reading a report's data", () => {
+  it("returns only income dated inside the range, both ends included", async () => {
+    db.incomes = ["2026-12-31", "2027-01-01", "2027-01-31", "2027-02-01"].map(
+      (date, i) => ({
+        id: i + 1,
+        owner: "me",
+        source: "Salary",
+        amount_cents: 100,
+        date,
+        notes: null,
+        created_at: "2026-12-01",
+      }),
+    );
+    const rows = await api.listIncomeInRange("2027-01-01", "2027-01-31");
+    expect(rows.map((r) => r.id)).toEqual([2n, 3n]);
+  });
+});

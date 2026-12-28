@@ -179,7 +179,7 @@ export function Sidebar() {
 
   return (
     <>
-      <aside className="hidden md:flex w-[220px] flex-shrink-0 h-screen bg-sidebar border-r border-sidebar-border/70 flex-col sticky top-0">
+      <aside className="hidden md:flex print:!hidden w-[220px] flex-shrink-0 h-screen bg-sidebar border-r border-sidebar-border/70 flex-col sticky top-0">
         <SidebarInner
           onSettingsOpen={() => setSettingsOpen(true)}
           onQuickAddOpen={() => setQuickAddOpen(true)}

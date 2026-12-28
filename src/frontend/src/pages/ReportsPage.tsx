@@ -1,510 +1,757 @@
-﻿import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { useMemo, useState } from "react";
-import {
-  Bar,
-  BarChart,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { cn } from "@/lib/utils";
+import { XIcon } from "@phosphor-icons/react";
+import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { QueryErrorState } from "../components/QueryErrorState";
 import {
-  useGetCategoryBreakdownForRange,
+  useAllBudgets,
   useGetExpensesInRange,
-  useMonthlySummary,
+  useIncomeInRange,
 } from "../hooks/useBudget";
-import { toLocalISODate } from "../lib/localDate";
+import { downloadCsv } from "../lib/csvExport";
+import {
+  type DateRange,
+  type PeriodPreset,
+  type TimeBucket,
+  bucketByTime,
+  bucketKey,
+  budgetKeyById,
+  comparison,
+  daysInclusive,
+  inRange,
+  percentChange,
+  presetRange,
+  spendingByBudget,
+  sumCents,
+  topPlaces,
+  wholeMonths,
+} from "../lib/report";
+import type { Expense } from "../types";
 import { formatCents } from "../types";
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// ── Labels ────────────────────────────────────────────────────────────────────
 
-function toIso(date: Date): string {
-  return toLocalISODate(date);
+const PRESETS: { key: PeriodPreset; label: string }[] = [
+  { key: "month", label: "Month" },
+  { key: "quarter", label: "3 months" },
+  { key: "year", label: "Year" },
+  { key: "custom", label: "Custom" },
+];
+
+function formatDate(iso: string, options: Intl.DateTimeFormatOptions): string {
+  const [y, m, d = 1] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", options);
 }
 
-function formatDisplayDate(iso: string): string {
-  if (!iso) return "";
-  const [y, m, d] = iso.split("-").map(Number);
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-  return `${d} ${months[m - 1]} ${y}`;
+const fullDate = (iso: string) =>
+  formatDate(iso, { day: "numeric", month: "short", year: "numeric" });
+
+const bucketLabel = (key: string) =>
+  key.length === 7
+    ? formatDate(key, { month: "long", year: "numeric" })
+    : formatDate(key, { weekday: "short", day: "numeric", month: "short" });
+
+function rangeLabel(range: DateRange): string {
+  const months = wholeMonths(range);
+  const month = (iso: string) =>
+    formatDate(iso, { month: "long", year: "numeric" });
+  if (months === 1) return month(range.start);
+  if (months === 12 && range.start.endsWith("-01-01"))
+    return range.start.slice(0, 4);
+  if (months > 1) return `${month(range.start)} to ${month(range.end)}`;
+  return `${fullDate(range.start)} to ${fullDate(range.end)}`;
 }
 
-function getDefaultRange(): { start: string; end: string } {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  return { start: toIso(start), end: toIso(end) };
+// ── Pieces ────────────────────────────────────────────────────────────────────
+
+function Panel({
+  title,
+  hint,
+  splittable,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  /** May run over several printed pages. */
+  splittable?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={cn(
+        "rounded-2xl border border-border bg-card shadow-subtle p-4 md:p-6",
+        !splittable && "break-inside-avoid",
+      )}
+    >
+      <h2 className="font-display text-lg font-semibold text-foreground">
+        {title}
+      </h2>
+      {hint && (
+        <p className="text-sm text-muted-foreground mt-0.5 print:hidden">
+          {hint}
+        </p>
+      )}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
 }
 
-function downloadCsv(
-  rows: {
-    date: string;
-    category: string;
-    amountCents: bigint;
-    notes?: string;
-    receiptUrl?: string;
-  }[],
-  startDate: string,
-  endDate: string,
-) {
-  const filename = `${startDate.replace(/-/g, "")}-${endDate.replace(/-/g, "")}-report.csv`;
-  const header = "Date,Category,Amount (N$),Notes,Receipt URL\n";
-  const body = rows
-    .map((r) => {
-      const amount = (Number(r.amountCents) / 100).toFixed(2);
-      const notes = (r.notes ?? "").replace(/"/g, '""');
-      const receipt = r.receiptUrl ?? "";
-      return `"${r.date}","${r.category}","${amount}","${notes}","${receipt}"`;
-    })
-    .join("\n");
-  const blob = new Blob([header + body], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-// ── Stat Card ─────────────────────────────────────────────────────────────────
-
-function StatCard({
+function Stat({
   label,
   value,
   sub,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-}) {
+  negative,
+}: { label: string; value: string; sub?: string; negative?: boolean }) {
   return (
-    <Card className="shadow-subtle">
-      <CardContent className="p-5">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-          {label}
-        </p>
-        <p className="text-2xl font-display font-semibold text-foreground">
-          {value}
-        </p>
-        {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
-      </CardContent>
-    </Card>
+    <div className="min-w-0">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p
+        className={cn(
+          "font-display text-xl md:text-2xl font-semibold tabular-nums mt-0.5",
+          negative ? "text-destructive" : "text-foreground",
+        )}
+      >
+        {value}
+      </p>
+      {sub && <p className="text-sm text-muted-foreground mt-0.5">{sub}</p>}
+    </div>
   );
 }
 
-// ── Loading skeleton ──────────────────────────────────────────────────────────
+/** "12% more than ..." - more spending isn't always bad, so it isn't coloured. */
+function changeText(current: bigint, previous: bigint, than: string) {
+  const change = percentChange(current, previous);
+  if (change == null) return "No earlier spending to compare with";
+  if (change === 0) return `Same as ${than}`;
+  return `${Math.abs(change)}% ${change > 0 ? "more" : "less"} than ${than}`;
+}
 
-function ReportSkeleton() {
+function TimeChart({
+  buckets,
+  selected,
+  onSelect,
+}: {
+  buckets: TimeBucket[];
+  selected: string | null;
+  onSelect: (key: string | null) => void;
+}) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const max = buckets.reduce((m, b) => (b.cents > m ? b.cents : m), 0n);
+  const shown = buckets.find((b) => b.key === (hovered ?? selected));
+  const peak = buckets.find((b) => b.cents === max);
+  const readout = shown ?? peak;
+  const isMonthly = buckets[0]?.key.length === 7;
+  // About six labels, whatever the number of bars.
+  const every = Math.max(1, Math.ceil(buckets.length / 6));
+
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} className="h-20 rounded-xl" />
+    <div>
+      <p className="text-sm text-muted-foreground mb-3" aria-live="polite">
+        {readout && max > 0n ? (
+          <>
+            {!shown && "Highest: "}
+            <span className="font-semibold text-foreground tabular-nums">
+              {formatCents(readout.cents)}
+            </span>{" "}
+            {isMonthly ? "in" : "on"} {bucketLabel(readout.key)}
+          </>
+        ) : (
+          "Nothing spent in this period"
+        )}
+      </p>
+      <div
+        className="flex items-end h-40 border-b border-border"
+        onPointerLeave={() => setHovered(null)}
+      >
+        {buckets.map((b) => {
+          const isSelected = selected === b.key;
+          const height = max > 0n ? (Number(b.cents) / Number(max)) * 100 : 0;
+          return (
+            <button
+              key={b.key}
+              type="button"
+              aria-pressed={isSelected}
+              aria-label={`${bucketLabel(b.key)}: ${formatCents(b.cents)}`}
+              onClick={() => onSelect(isSelected ? null : b.key)}
+              onPointerEnter={() => setHovered(b.key)}
+              onFocus={() => setHovered(b.key)}
+              onBlur={() => setHovered(null)}
+              className="group flex-1 h-full flex items-end justify-center px-px focus-visible:outline-none focus-visible:bg-muted"
+            >
+              <span
+                className={cn(
+                  "block w-full max-w-7 rounded-t bg-primary transition-opacity",
+                  selected && !isSelected && "opacity-30",
+                  !selected && hovered && hovered !== b.key && "opacity-60",
+                )}
+                style={{ height: b.cents > 0n ? `max(${height}%, 3px)` : 0 }}
+              />
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex mt-1.5" aria-hidden="true">
+        {buckets.map((b, i) => (
+          <span
+            key={b.key}
+            className="flex-1 flex justify-center w-0 text-xs text-muted-foreground whitespace-nowrap"
+          >
+            {i % every === 0
+              ? isMonthly
+                ? formatDate(b.key, { month: "short" })
+                : Number(b.key.slice(8))
+              : ""}
+          </span>
         ))}
       </div>
-      <Skeleton className="h-56 rounded-xl" />
-      <Skeleton className="h-64 rounded-xl" />
     </div>
   );
 }
 
-// ── Empty state ───────────────────────────────────────────────────────────────
+function ExpenseTable({
+  expenses,
+  nameOf,
+}: { expenses: Expense[]; nameOf: (e: Expense) => string }) {
+  const [sort, setSort] = useState<"date" | "amount">("date");
+  const [visible, setVisible] = useState(25);
+  const sorted = useMemo(
+    () =>
+      [...expenses].sort((a, b) =>
+        sort === "amount"
+          ? Number(b.amountCents - a.amountCents)
+          : b.date.localeCompare(a.date),
+      ),
+    [expenses, sort],
+  );
 
-function EmptyState({ message }: { message: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-20 text-center">
-      <p className="text-lg font-display font-semibold text-foreground mb-1">
-        No data to display
-      </p>
-      <p className="text-sm text-muted-foreground max-w-xs">{message}</p>
+    <div>
+      <div className="flex gap-2 mb-2 print:hidden">
+        {(["date", "amount"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={sort === key}
+            onClick={() => setSort(key)}
+            className={cn(
+              "min-h-10 px-3 rounded-lg text-sm font-medium border transition-colors",
+              sort === key
+                ? "bg-primary text-primary-foreground border-primary"
+                : "border-border text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {key === "date" ? "Newest first" : "Largest first"}
+          </button>
+        ))}
+      </div>
+      <ul className="divide-y divide-border">
+        {sorted.map((e, i) => (
+          <li
+            key={e.id.toString()}
+            // The rest stay out of sight until asked for, but always print.
+            className={cn(
+              "items-start gap-3 py-3 break-inside-avoid print:flex",
+              i < visible ? "flex" : "hidden",
+            )}
+          >
+            <div className="min-w-0 flex-1">
+              <p className="text-base text-foreground truncate">
+                {e.notes?.trim() || nameOf(e)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {fullDate(e.date)}
+                {e.notes?.trim() ? `, ${nameOf(e)}` : ""}
+                {e.receiptUrl && (
+                  <>
+                    {", "}
+                    <a
+                      href={e.receiptUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary underline underline-offset-2"
+                    >
+                      receipt
+                    </a>
+                  </>
+                )}
+              </p>
+            </div>
+            <span className="font-mono text-base font-semibold text-foreground tabular-nums whitespace-nowrap">
+              {formatCents(e.amountCents)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {sorted.length > visible && (
+        <Button
+          variant="outline"
+          className="w-full mt-3 print:hidden"
+          onClick={() => setVisible((v) => v + 100)}
+        >
+          Show more ({sorted.length - visible} left)
+        </Button>
+      )}
     </div>
   );
 }
 
-// ── Main Page ─────────────────────────────────────────────────────────────────
+// ── Page ──────────────────────────────────────────────────────────────────────
 
 export function ReportsPage() {
-  const defaults = useMemo(() => getDefaultRange(), []);
-  const [startDate, setStartDate] = useState(defaults.start);
-  const [endDate, setEndDate] = useState(defaults.end);
+  const [today] = useState(() => new Date());
+  const [preset, setPreset] = useState<PeriodPreset>("month");
+  const [offset, setOffset] = useState(0);
+  const [custom, setCustom] = useState(() => presetRange("month", today));
+  const [budgetFilter, setBudgetFilter] = useState<string | null>(null);
+  const [timeFilter, setTimeFilter] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const query = useDeferredValue(search.trim().toLowerCase());
 
-  const hasRange = !!startDate && !!endDate && startDate <= endDate;
+  const range =
+    preset === "custom" ? custom : presetRange(preset, today, offset);
+  const isValid = !!range.start && !!range.end && range.start <= range.end;
+  const compare = comparison(isValid ? range : custom, today);
 
-  // Fetch both datasets only when range is valid
-  const {
-    data: expenses,
-    isLoading: expLoading,
-    isError: expError,
-    refetch: refetchExpenses,
-  } = useGetExpensesInRange(startDate, endDate, hasRange);
-
-  const {
-    data: breakdown,
-    isLoading: brkLoading,
-    isError: brkError,
-    refetch: refetchBreakdown,
-  } = useGetCategoryBreakdownForRange(startDate, endDate, hasRange);
-
-  // We need budget names for the expense list - use current month as reference
-  const now = new Date();
-  const { data: monthlySummary } = useMonthlySummary(
-    now.getFullYear(),
-    now.getMonth() + 1,
+  const currentQuery = useGetExpensesInRange(range.start, range.end, isValid);
+  const previousQuery = useGetExpensesInRange(
+    compare.previous.start,
+    compare.previous.end,
+    isValid,
   );
+  const incomeQuery = useIncomeInRange(range.start, range.end, isValid);
+  const budgetsQuery = useAllBudgets();
+  const queries = [currentQuery, previousQuery, incomeQuery, budgetsQuery];
+  const isLoading = queries.some((q) => q.isLoading);
+  const isError = queries.some((q) => q.isError && q.data == null);
+  const isStale = queries.some((q) => q.isPlaceholderData);
 
-  const budgetNameMap = useMemo<Record<string, string>>(() => {
-    const map: Record<string, string> = {};
-    if (monthlySummary) {
-      for (const bs of monthlySummary.budgets) {
-        map[bs.budget.id.toString()] = bs.budget.name;
-      }
-    }
-    // Also pull names from breakdown (which covers past months)
-    if (breakdown) {
-      for (const bp of breakdown) {
-        map[bp.budgetId] = bp.name;
-      }
-    }
-    return map;
-  }, [monthlySummary, breakdown]);
+  const expenses = currentQuery.data ?? [];
+  const previous = previousQuery.data ?? [];
+  const budgets = budgetsQuery.data ?? [];
 
-  // ── Derived stats ──────────────────────────────────────────────────────────
-  const stats = useMemo(() => {
-    if (!expenses || expenses.length === 0)
-      return { total: 0n, count: 0, avg: 0n, highest: 0n };
-    const total = expenses.reduce((s, e) => s + e.amountCents, 0n);
-    const count = expenses.length;
-    const avg = total / BigInt(count);
-    const highest = expenses.reduce(
-      (m, e) => (e.amountCents > m ? e.amountCents : m),
-      0n,
-    );
-    return { total, count, avg, highest };
-  }, [expenses]);
+  const keyById = useMemo(() => budgetKeyById(budgets), [budgets]);
+  const nameById = useMemo(
+    () => new Map(budgets.map((b) => [b.id, b.name])),
+    [budgets],
+  );
+  const nameOf = (e: Expense) => nameById.get(e.budgetId) ?? "Unknown";
+  const inBudget = (e: Expense) =>
+    !budgetFilter || (keyById.get(e.budgetId) ?? "unknown") === budgetFilter;
+  const inTime = (e: Expense) =>
+    !timeFilter || bucketKey(e.date, range) === timeFilter;
 
-  // ── Chart data ─────────────────────────────────────────────────────────────
-  const chartData = useMemo(() => {
-    if (!breakdown) return [];
-    return [...breakdown]
-      .sort((a, b) => Number(b.amountCents - a.amountCents))
-      .map((bp) => ({
-        name: bp.name.length > 14 ? `${bp.name.slice(0, 13)}…` : bp.name,
-        fullName: bp.name,
-        amount: Number(bp.amountCents) / 100,
-        color: bp.color || "#6366f1",
-      }));
-  }, [breakdown]);
+  // Each chart ignores its own filter, so the other choices stay visible.
+  const forTimeChart = expenses.filter(inBudget);
+  const forBudgets = expenses.filter(inTime);
+  const selected = forTimeChart.filter(inTime);
+  const listed = query
+    ? selected.filter((e) =>
+        `${e.notes ?? ""} ${nameOf(e)}`.toLowerCase().includes(query),
+      )
+    : selected;
 
-  // ── Report title ───────────────────────────────────────────────────────────
-  const reportTitle = useMemo(() => {
-    if (!startDate || !endDate) return "Expenses: select a date range";
-    return `Expenses: ${formatDisplayDate(startDate)} – ${formatDisplayDate(endDate)}`;
-  }, [startDate, endDate]);
+  const buckets = isValid ? bucketByTime(forTimeChart, range) : [];
+  const allLines = spendingByBudget(
+    forBudgets,
+    timeFilter ? [] : previous,
+    budgets,
+    range,
+  );
+  const lines = allLines.filter((l) => l.cents > 0n || l.limitCents != null);
+  const maxLine = lines.reduce((m, l) => (l.cents > m ? l.cents : m), 0n);
+  const places = topPlaces(selected);
 
-  // ── CSV export ─────────────────────────────────────────────────────────────
-  function handleExport() {
-    if (!expenses) return;
-    const rows = expenses.map((e) => ({
-      date: e.date,
-      category: budgetNameMap[e.budgetId.toString()] ?? "Unknown",
-      amountCents: e.amountCents,
-      notes: e.notes,
-      receiptUrl: e.receiptUrl,
-    }));
-    downloadCsv(rows, startDate, endDate);
+  const total = sumCents(selected);
+  const income = (incomeQuery.data ?? []).reduce(
+    (sum, i) => sum + i.amountCents,
+    0n,
+  );
+  const saved = income - sumCents(expenses);
+  const elapsed = daysInclusive(compare.current);
+  const isInProgress = compare.current.end !== range.end;
+  const than =
+    preset === "custom"
+      ? "the period before"
+      : isInProgress
+        ? preset === "year"
+          ? "by this point last year"
+          : preset === "month"
+            ? "by this point last month"
+            : "by this point in the 3 months before"
+        : rangeLabel(compare.previous);
+
+  const budgetName = allLines.find((l) => l.key === budgetFilter)?.name;
+  const hasFilter = !!budgetFilter || !!timeFilter;
+
+  function choosePeriod(next: PeriodPreset, nextOffset = 0) {
+    if (next === "custom") setCustom(range);
+    setPreset(next);
+    setOffset(nextOffset);
+    setTimeFilter(null);
   }
 
-  const isLoading = expLoading || brkLoading;
-  const isError = expError || brkError;
-  const retry = () => {
-    refetchExpenses();
-    refetchBreakdown();
-  };
+  function handleExport() {
+    downloadCsv(
+      `budgetwise-${range.start}-to-${range.end}.csv`,
+      ["Date", "Budget", "Amount (N$)", "Notes"],
+      [...listed]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((e) => [
+          e.date,
+          nameOf(e),
+          (Number(e.amountCents) / 100).toFixed(2),
+          e.notes ?? "",
+        ]),
+    );
+  }
 
   return (
-    <div className="page-enter p-4 md:p-6 max-w-6xl mx-auto space-y-6">
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-display font-bold text-foreground">
-            Custom Reports
+    <div className="page-enter p-4 md:p-6 max-w-4xl mx-auto space-y-5">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-3xl font-bold text-foreground tracking-tight">
+            Report
           </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{reportTitle}</p>
+          <p className="text-base text-muted-foreground mt-1">
+            {isValid ? rangeLabel(range) : "Choose a start and end date"}
+          </p>
         </div>
-        {hasRange && expenses && expenses.length > 0 && (
+        <div className="flex gap-2 shrink-0 print:hidden">
           <Button
             variant="outline"
-            size="sm"
             onClick={handleExport}
-            className="shrink-0"
+            disabled={listed.length === 0}
           >
-            Export CSV
+            CSV
           </Button>
-        )}
+          <Button
+            variant="outline"
+            onClick={() => window.print()}
+            disabled={expenses.length === 0}
+          >
+            Print
+          </Button>
+        </div>
       </div>
 
-      {/* ── Date range picker ── */}
-      <Card className="shadow-subtle">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-            Date Range
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
-            <div className="flex flex-col gap-1.5 flex-1">
+      {/* Period */}
+      <div className="space-y-3 print:hidden">
+        <div className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-card p-1">
+          {PRESETS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              aria-pressed={preset === p.key}
+              onClick={() => choosePeriod(p.key)}
+              className={cn(
+                "min-h-10 rounded-lg text-sm font-semibold transition-colors",
+                preset === p.key
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted",
+              )}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        {preset === "custom" ? (
+          <div className="grid grid-cols-2 gap-3">
+            {(["start", "end"] as const).map((side) => (
               <label
-                htmlFor="start-date"
-                className="text-sm font-medium text-foreground"
+                key={side}
+                htmlFor={`report-${side}`}
+                className="text-sm text-muted-foreground"
               >
-                Start Date
+                {side === "start" ? "From" : "To"}
+                <Input
+                  id={`report-${side}`}
+                  type="date"
+                  value={custom[side]}
+                  onChange={(e) => {
+                    setCustom({ ...custom, [side]: e.target.value });
+                    setTimeFilter(null);
+                  }}
+                  className="mt-1 text-base text-foreground"
+                />
               </label>
-              <input
-                id="start-date"
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground input-focus w-full"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5 flex-1">
-              <label
-                htmlFor="end-date"
-                className="text-sm font-medium text-foreground"
-              >
-                End Date
-              </label>
-              <input
-                id="end-date"
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground input-focus w-full"
-              />
-            </div>
-            {startDate && endDate && startDate > endDate && (
-              <p className="text-xs text-destructive self-end pb-2">
-                End date must be after start date
+            ))}
+            {!isValid && (
+              <p className="col-span-2 text-sm text-destructive">
+                The end date must be on or after the start date.
               </p>
             )}
           </div>
-        </CardContent>
-      </Card>
-
-      {/* ── Content ── */}
-      {!hasRange ? (
-        <EmptyState message="Select a start and end date above to generate your expense report." />
-      ) : isError ? (
-        <QueryErrorState onRetry={retry} />
-      ) : isLoading ? (
-        <ReportSkeleton />
-      ) : !expenses || expenses.length === 0 ? (
-        <EmptyState message="No expenses found for the selected date range. Try adjusting the dates." />
-      ) : (
-        <div className="space-y-6 slide-up">
-          {/* ── Summary stats ── */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <StatCard label="Total Spent" value={formatCents(stats.total)} />
-            <StatCard
-              label="Transactions"
-              value={stats.count.toString()}
-              sub="in selected range"
-            />
-            <StatCard label="Avg Transaction" value={formatCents(stats.avg)} />
-            <StatCard
-              label="Highest"
-              value={formatCents(stats.highest)}
-              sub="single transaction"
-            />
+        ) : (
+          <div className="flex justify-between gap-2">
+            <Button
+              variant="outline"
+              onClick={() => choosePeriod(preset, offset - 1)}
+            >
+              Earlier
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => choosePeriod(preset, offset + 1)}
+              disabled={offset >= 0}
+            >
+              Later
+            </Button>
           </div>
+        )}
+      </div>
 
-          {/* ── Category breakdown chart ── */}
-          {chartData.length > 0 && (
-            <Card className="shadow-subtle">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base font-semibold">
-                  Spending by Category
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={220}>
-                  <BarChart
-                    data={chartData}
-                    layout="vertical"
-                    margin={{ top: 0, right: 40, bottom: 0, left: 0 }}
-                  >
-                    <XAxis
-                      type="number"
-                      tick={{
-                        fontSize: 11,
-                        fill: "oklch(var(--muted-foreground))",
-                      }}
-                      tickFormatter={(v) =>
-                        `N$${(v as number).toLocaleString()}`
-                      }
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      width={110}
-                      tick={{ fontSize: 12, fill: "oklch(var(--foreground))" }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip
-                      formatter={(value) => [
-                        `N$${(value as number).toFixed(2)}`,
-                        "Spent",
-                      ]}
-                      contentStyle={{
-                        background: "oklch(var(--card))",
-                        border: "1px solid oklch(var(--border))",
-                        borderRadius: "8px",
-                        fontSize: "12px",
-                      }}
-                      labelFormatter={(label) => {
-                        const found = chartData.find((d) => d.name === label);
-                        return found?.fullName ?? label;
-                      }}
-                    />
-                    <Bar dataKey="amount" radius={[0, 4, 4, 0]} maxBarSize={28}>
-                      {chartData.map((entry) => (
-                        <Cell
-                          key={entry.fullName}
-                          fill={entry.color}
-                          fillOpacity={0.85}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
+      {!isValid ? null : isError ? (
+        <QueryErrorState
+          title="Couldn't load your report"
+          onRetry={() => {
+            for (const q of queries) q.refetch();
+          }}
+        />
+      ) : isLoading ? (
+        <div className="space-y-5">
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-64 rounded-2xl" />
+          <Skeleton className="h-72 rounded-2xl" />
+        </div>
+      ) : expenses.length === 0 && income === 0n ? (
+        <div className="rounded-2xl border border-dashed border-border py-16 px-6 text-center">
+          <p className="font-display text-xl font-semibold text-foreground">
+            Nothing recorded for this period
+          </p>
+          <p className="text-base text-muted-foreground mt-1">
+            Add an expense with the + button and it will show up here.
+          </p>
+        </div>
+      ) : (
+        <div
+          className={cn(
+            "space-y-5 transition-opacity",
+            isStale && "opacity-60",
+          )}
+        >
+          {/* What's being shown */}
+          {hasFilter && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-muted-foreground">
+                Showing only
+              </span>
+              {budgetFilter && (
+                <FilterChip onClear={() => setBudgetFilter(null)}>
+                  {budgetName ?? "Unknown"}
+                </FilterChip>
+              )}
+              {timeFilter && (
+                <FilterChip onClear={() => setTimeFilter(null)}>
+                  {bucketLabel(timeFilter)}
+                </FilterChip>
+              )}
+            </div>
           )}
 
-          {/* ── Expense table ── */}
-          <Card className="shadow-subtle">
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base font-semibold">
-                  Expense Details
-                </CardTitle>
-                <Badge variant="secondary" className="text-xs">
-                  {expenses.length} transactions
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="border-b border-border">
-                      <TableHead className="text-xs font-semibold uppercase tracking-wider text-muted-foreground pl-6">
-                        Date
-                      </TableHead>
-                      <TableHead className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Category
-                      </TableHead>
-                      <TableHead className="text-xs font-semibold uppercase tracking-wider text-muted-foreground text-right">
-                        Amount
-                      </TableHead>
-                      <TableHead className="text-xs font-semibold uppercase tracking-wider text-muted-foreground hidden sm:table-cell">
-                        Notes
-                      </TableHead>
-                      <TableHead className="text-xs font-semibold uppercase tracking-wider text-muted-foreground text-center">
-                        Receipt
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {[...expenses]
-                      .sort((a, b) => b.date.localeCompare(a.date))
-                      .map((expense, _idx) => (
-                        <TableRow
-                          key={expense.id.toString()}
-                          className="border-b border-border/50 hover:bg-muted/30 transition-colors-fast"
-                        >
-                          <TableCell className="pl-6 text-sm text-muted-foreground whitespace-nowrap">
-                            {formatDisplayDate(expense.date)}
-                          </TableCell>
-                          <TableCell className="text-sm font-medium text-foreground">
-                            <span
-                              className="inline-block max-w-[140px] truncate"
-                              title={
-                                budgetNameMap[expense.budgetId.toString()] ??
-                                "Unknown"
-                              }
-                            >
-                              {budgetNameMap[expense.budgetId.toString()] ??
-                                "Unknown"}
-                            </span>
-                          </TableCell>
-                          <TableCell className="text-sm font-semibold text-foreground text-right tabular-nums whitespace-nowrap">
-                            {formatCents(expense.amountCents)}
-                          </TableCell>
-                          <TableCell className="text-sm text-muted-foreground hidden sm:table-cell max-w-[200px]">
-                            <span className="line-clamp-1">
-                              {expense.notes ?? (
-                                <span className="text-muted-foreground/50 italic">
-                                  -
-                                </span>
-                              )}
-                            </span>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            {expense.receiptUrl ? (
-                              <a
-                                href={expense.receiptUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                title="View receipt"
-                                className="inline-flex items-center justify-center h-7 px-2 rounded-md bg-primary/10 hover:bg-primary/20 text-primary transition-colors-fast text-xs font-medium"
-                              >
-                                View
-                              </a>
-                            ) : (
-                              <span className="text-muted-foreground/30 text-xs">
-                                -
-                              </span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+          {/* Headline */}
+          <section className="rounded-2xl border border-border bg-card shadow-subtle p-4 md:p-6 break-inside-avoid">
+            <p className="text-sm text-muted-foreground">
+              {hasFilter ? "Spent, filtered" : "Spent"}
+            </p>
+            <p className="font-display text-4xl md:text-5xl font-bold text-foreground tabular-nums mt-1">
+              {formatCents(total)}
+            </p>
+            {!timeFilter && (
+              <p className="text-base text-muted-foreground mt-1.5">
+                {changeText(
+                  sumCents(inRange(forTimeChart, compare.current)),
+                  sumCents(previous.filter(inBudget)),
+                  than,
+                )}
+              </p>
+            )}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-5 mt-5 pt-5 border-t border-border">
+              {hasFilter ? (
+                <Stat
+                  label="Share of spending"
+                  value={`${Math.round((Number(total) / Math.max(Number(sumCents(expenses)), 1)) * 100)}%`}
+                />
+              ) : (
+                <>
+                  <Stat
+                    label="Income"
+                    value={income > 0n ? formatCents(income) : "None yet"}
+                  />
+                  <Stat
+                    label="Left over"
+                    value={income > 0n ? formatCents(saved) : "-"}
+                    negative={income > 0n && saved < 0n}
+                    sub={
+                      income > 0n
+                        ? `${Math.round((Number(saved) / Number(income)) * 100)}% of income`
+                        : "Needs income"
+                    }
+                  />
+                </>
+              )}
+              {!timeFilter && (
+                <Stat
+                  label="A day, on average"
+                  value={formatCents(
+                    Math.round(
+                      Number(sumCents(inRange(selected, compare.current))) /
+                        elapsed,
+                    ),
+                  )}
+                />
+              )}
+              <Stat label="Expenses" value={String(selected.length)} />
+            </div>
+          </section>
+
+          <Panel
+            title={
+              buckets[0]?.key.length === 7 ? "Month by month" : "Day by day"
+            }
+            hint="Tap a bar to see only that part of the report."
+          >
+            <TimeChart
+              buckets={buckets}
+              selected={timeFilter}
+              onSelect={setTimeFilter}
+            />
+          </Panel>
+
+          <Panel
+            title="Where it went"
+            hint="Tap a budget to see its days and expenses."
+          >
+            <ul className="space-y-1">
+              {lines.map((l) => {
+                const isSelected = budgetFilter === l.key;
+                const share =
+                  maxLine > 0n ? (Number(l.cents) / Number(maxLine)) * 100 : 0;
+                const limit = timeFilter ? null : l.limitCents;
+                const over = limit != null && l.cents > limit;
+                return (
+                  <li key={l.key}>
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setBudgetFilter(isSelected ? null : l.key)}
+                      className={cn(
+                        "w-full text-left rounded-xl px-3 py-2.5 -mx-3 transition-all hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                        isSelected && "bg-muted",
+                        budgetFilter && !isSelected && "opacity-50",
+                      )}
+                      style={{ width: "calc(100% + 1.5rem)" }}
+                    >
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="text-base font-medium text-foreground truncate">
+                          {l.name}
+                        </span>
+                        <span className="font-mono text-base font-semibold text-foreground tabular-nums whitespace-nowrap">
+                          {formatCents(l.cents)}
+                        </span>
+                      </span>
+                      <span className="block h-2 rounded-full bg-muted mt-1.5 overflow-hidden">
+                        <span
+                          className="block h-full rounded-full bg-primary"
+                          style={{ width: `${share}%` }}
+                        />
+                      </span>
+                      <span className="flex flex-wrap justify-between gap-x-3 mt-1 text-sm text-muted-foreground">
+                        <span>
+                          {l.count} expense{l.count !== 1 ? "s" : ""}
+                        </span>
+                        {limit != null && (
+                          <span className={cn(over && "text-destructive")}>
+                            {over
+                              ? `${formatCents(l.cents - limit)} over budget`
+                              : l.cents === limit
+                                ? "All of it used"
+                                : `${formatCents(limit - l.cents)} left of ${formatCents(limit)}`}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+
+          {places.length > 1 && (
+            <Panel
+              title="Top places"
+              hint="From the notes on your expenses. Tap one to search for it."
+            >
+              <ol className="divide-y divide-border">
+                {places.map((p) => (
+                  <li key={p.name}>
+                    <button
+                      type="button"
+                      onClick={() => setSearch(p.name)}
+                      className="w-full min-h-12 flex items-center justify-between gap-3 text-left hover:text-primary focus-visible:outline-none focus-visible:underline"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-base truncate">
+                          {p.name}
+                        </span>
+                        <span className="block text-sm text-muted-foreground">
+                          {p.count} time{p.count !== 1 ? "s" : ""}
+                        </span>
+                      </span>
+                      <span className="font-mono text-base font-semibold tabular-nums whitespace-nowrap">
+                        {formatCents(p.cents)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </Panel>
+          )}
+
+          <Panel title="Expenses" splittable>
+            <div className="relative mb-3 print:hidden">
+              <Input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search notes or budgets"
+                aria-label="Search expenses"
+                className="text-base h-11"
+              />
+            </div>
+            {query && (
+              <p className="text-sm text-muted-foreground mb-3">
+                {listed.length} match{listed.length !== 1 ? "es" : ""},{" "}
+                {formatCents(sumCents(listed))} in total
+              </p>
+            )}
+            {listed.length > 0 ? (
+              <ExpenseTable expenses={listed} nameOf={nameOf} />
+            ) : (
+              <p className="text-base text-muted-foreground py-6 text-center">
+                No expenses match.
+              </p>
+            )}
+          </Panel>
         </div>
       )}
     </div>
+  );
+}
+
+function FilterChip({
+  children,
+  onClear,
+}: { children: ReactNode; onClear: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClear}
+      className="inline-flex items-center gap-2 min-h-10 rounded-full bg-primary/10 text-primary pl-4 pr-3 text-sm font-semibold hover:bg-primary/15"
+    >
+      {children}
+      <XIcon weight="bold" className="w-3.5 h-3.5" aria-label="Remove filter" />
+    </button>
   );
 }

@@ -988,6 +988,27 @@ export function createSupabaseBackend(userId: string): Backend {
       return mapBudget(inserted);
     },
 
+    async createBudgets(inputs: BudgetInput[]) {
+      if (inputs.length === 0) return;
+      unwrap(
+        await supabase
+          .from("budgets")
+          .insert(
+            inputs.map((input) => ({
+              owner: userId,
+              name: input.name,
+              limit_cents: input.limitCents.toString(),
+              color: input.color,
+              category: input.category,
+              year: Number(input.year),
+              month: Number(input.month),
+              rollover: input.rollover,
+            })),
+          )
+          .select(),
+      );
+    },
+
     async createBudgetTemplate(input: BudgetTemplateInput) {
       const templateRow = unwrap(
         await supabase
@@ -1964,6 +1985,20 @@ export function createSupabaseBackend(userId: string): Backend {
           .gte("date", start)
           .lt("date", end),
       ) as IncomeRow[];
+      return rows.map(mapIncome);
+    },
+
+    async listIncomeInRange(startDate, endDate) {
+      const rows = await fetchAllPages<IncomeRow>((from, to) =>
+        supabase
+          .from("incomes")
+          .select("*", { count: "exact" })
+          .eq("owner", userId)
+          .gte("date", startDate)
+          .lte("date", endDate)
+          .order("id")
+          .range(from, to),
+      );
       return rows.map(mapIncome);
     },
 
