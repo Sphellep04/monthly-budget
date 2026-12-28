@@ -50,6 +50,29 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // Receipt photos live in Storage, which the cascade doesn't reach. They go
+  // first: if this fails the account is still there and it can be retried.
+  const receipts = admin.storage.from("receipts");
+  for (;;) {
+    const { data: files, error: listError } = await receipts.list(
+      userData.user.id,
+      { limit: 100 },
+    );
+    const { error: removeError } =
+      listError || !files?.length
+        ? { error: listError }
+        : await receipts.remove(
+          files.map((file) => `${userData.user.id}/${file.name}`),
+        );
+    if (removeError) {
+      return new Response(JSON.stringify({ error: removeError.message }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!files || files.length < 100) break;
+  }
+
   const { error: deleteError } = await admin.auth.admin.deleteUser(
     userData.user.id,
   );

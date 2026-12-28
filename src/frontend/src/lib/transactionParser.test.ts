@@ -55,4 +55,30 @@ describe("parseTransactionText", () => {
     expect(result.date).toBeNull();
     expect(result.merchant).toBeNull();
   });
+
+  it.each([
+    ["Purchase N$1500.00 at SHOPRITE", 150000n],
+    ["N$12500.50 paid", 1250050n],
+    ["N$1,500.00 at PEP", 150000n],
+    ["N$1 500.00 at PEP", 150000n],
+    ["N$1500,00 at PEP", 150000n],
+    ["Purchase of NAD 45.5 at SPAR", 4550n],
+    ["FNB: N$2300 paid", 230000n],
+    ["N$80 123456 ref", 8000n],
+  ])("reads the full amount in %j", (text, cents) => {
+    expect(parseTransactionText(text).amountCents).toBe(cents);
+  });
+
+  it("doesn't take the r of another word for rand", () => {
+    expect(
+      parseTransactionText("Transfer 4432 N$80.00 to savings").amountCents,
+    ).toBe(8000n);
+  });
+
+  it("skips the available balance", () => {
+    expect(
+      parseTransactionText("Avail bal: N$5000.00. Purchase N$80.00 at PEP")
+        .amountCents,
+    ).toBe(8000n);
+  });
 });

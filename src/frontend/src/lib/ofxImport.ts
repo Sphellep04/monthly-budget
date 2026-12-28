@@ -23,6 +23,7 @@ export function parseExpensesOfx(ofxText: string): CsvParseResult {
 
   const rows: ParsedExpenseRow[] = [];
   const errors: string[] = [];
+  let skippedIncome = 0;
 
   blocks.forEach((block, i) => {
     const lineNumber = i + 1;
@@ -48,7 +49,10 @@ export function parseExpensesOfx(ofxText: string): CsvParseResult {
     // ambiguous in a particular export, so skip those rather than guess.
     const isIncome =
       amount > 0 || /^(CREDIT|DEP|DIRECTDEP|INT)$/i.test(trnType ?? "");
-    if (isIncome) return;
+    if (isIncome) {
+      skippedIncome++;
+      return;
+    }
 
     if (dateRaw == null) {
       errors.push(`Transaction ${lineNumber}: missing date.`);
@@ -70,7 +74,7 @@ export function parseExpensesOfx(ofxText: string): CsvParseResult {
     });
   });
 
-  return { rows, errors };
+  return { rows, errors, skippedIncome };
 }
 
 function extractTag(block: string, tag: string): string | null {

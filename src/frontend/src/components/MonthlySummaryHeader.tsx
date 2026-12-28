@@ -107,7 +107,7 @@ export function MonthlySummaryHeader({
     },
     {
       label: "Net Savings",
-      value: formatCents(Math.abs(netSavings)),
+      value: hasIncome ? formatCents(netSavings) : "-",
       sub: savingsSub,
       valueClass: savingsValueClass,
     },

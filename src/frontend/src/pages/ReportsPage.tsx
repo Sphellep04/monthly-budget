@@ -26,12 +26,13 @@ import {
   useGetExpensesInRange,
   useMonthlySummary,
 } from "../hooks/useBudget";
+import { toLocalISODate } from "../lib/localDate";
 import { formatCents } from "../types";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function toIso(date: Date): string {
-  return date.toISOString().split("T")[0];
+  return toLocalISODate(date);
 }
 
 function formatDisplayDate(iso: string): string {

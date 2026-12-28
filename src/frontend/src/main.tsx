@@ -33,7 +33,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       persistOptions={{
         persister,
         maxAge: SEVEN_DAYS_MS,
-        buster: "v1",
+        // Change this when saved data from an older version must not be reused.
+        buster: "v2",
         dehydrateOptions: {
           shouldDehydrateQuery: (query) => query.state.status === "success",
         },

@@ -1,3 +1,11 @@
+import { fetchAllPages } from "../lib/fetchAllPages";
+import {
+  billOccurrencesDue,
+  recurringAppliesInMonth,
+  resolveBudgetForMonth,
+  templateAndOlderCopies,
+  withoutSupersededTemplates,
+} from "../lib/recurring";
 import { supabase } from "../lib/supabaseClient";
 import type {
   Account,
@@ -218,18 +226,6 @@ function mapRecurringIncome(row: RecurringIncomeRow): RecurringIncome {
     notes: row.notes ?? undefined,
     createdAt: toEpochMs(row.created_at),
   };
-}
-
-/** Whether a recurring item with this frequency/anchor should generate an occurrence in `month`. */
-export function recurringAppliesInMonth(
-  frequency: RecurringFrequency,
-  anchorMonth: number | null,
-  month: number,
-): boolean {
-  if (frequency === "monthly" || anchorMonth == null) return true;
-  if (frequency === "annually") return month === anchorMonth;
-  // quarterly: recurs every 3 months from the anchor
-  return (((month - anchorMonth) % 3) + 3) % 3 === 0;
 }
 
 export interface ExpenseRow {
@@ -542,14 +538,16 @@ async function computeMonthlySummary(
       .eq("month", Number(month)),
   ) as BudgetRow[];
 
-  const expenseRows = unwrap(
-    await supabase
+  const expenseRows = await fetchAllPages<ExpenseRow>((from, to) =>
+    supabase
       .from("expenses")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("owner", userId)
       .gte("date", start)
-      .lt("date", end),
-  ) as ExpenseRow[];
+      .lt("date", end)
+      .order("id")
+      .range(from, to),
+  );
 
   const incomeRows = unwrap(
     await supabase
@@ -573,14 +571,16 @@ async function computeMonthlySummary(
         .eq("year", Number(prev.year))
         .eq("month", Number(prev.month)),
     ) as BudgetRow[];
-    previousExpenseRows = unwrap(
-      await supabase
+    previousExpenseRows = await fetchAllPages<ExpenseRow>((from, to) =>
+      supabase
         .from("expenses")
-        .select("*")
+        .select("*", { count: "exact" })
         .eq("owner", userId)
         .gte("date", prevRange.start)
-        .lt("date", prevRange.end),
-    ) as ExpenseRow[];
+        .lt("date", prevRange.end)
+        .order("id")
+        .range(from, to),
+    );
   }
 
   return aggregateMonthlySummary(
@@ -618,7 +618,69 @@ function buildMonthList(
 
 // ─── Backend factory ────────────────────────────────────────────────────────
 
+interface BudgetRef {
+  id: number | string;
+  name: string;
+  year: number;
+  month: number;
+}
+
+const monthIndex = (year: number, month: number) => year * 12 + month;
+
 export function createSupabaseBackend(userId: string): Backend {
+  function loadBudgetRefs(): Promise<BudgetRef[]> {
+    return fetchAllPages<BudgetRef>((from, to) =>
+      supabase
+        .from("budgets")
+        .select("id, name, year, month", { count: "exact" })
+        .eq("owner", userId)
+        .order("id")
+        .range(from, to),
+    );
+  }
+
+  async function loadRecurring() {
+    const [templates, budgets] = await Promise.all([
+      fetchAllPages<RecurringTemplateRow>((from, to) =>
+        supabase
+          .from("recurring_templates")
+          .select("*", { count: "exact" })
+          .eq("owner", userId)
+          .order("id")
+          .range(from, to),
+      ),
+      loadBudgetRefs(),
+    ]);
+    return { templates, budgets };
+  }
+
+  // The Bills page asks for every budget's templates at once, and all of
+  // those calls need the same two lists.
+  let recurringInFlight: ReturnType<typeof loadRecurring> | null = null;
+  function loadRecurringShared() {
+    recurringInFlight ??= loadRecurring().finally(() => {
+      recurringInFlight = null;
+    });
+    return recurringInFlight;
+  }
+
+  /** The templates in force in a month: none added later, no older copies. */
+  function templatesInForce(
+    { templates, budgets }: Awaited<ReturnType<typeof loadRecurring>>,
+    year: number,
+    month: number,
+  ): RecurringTemplateRow[] {
+    const budgetById = new Map(budgets.map((b) => [String(b.id), b]));
+    const started = templates.filter((t) => {
+      const budget = budgetById.get(String(t.budget_id));
+      return (
+        !!budget &&
+        monthIndex(budget.year, budget.month) <= monthIndex(year, month)
+      );
+    });
+    return withoutSupersededTemplates(started, budgets);
+  }
+
   return {
     async applyRecurringIncomes(year, month) {
       const templateRows = unwrap(
@@ -728,43 +790,108 @@ export function createSupabaseBackend(userId: string): Backend {
       return createdBudgets;
     },
 
-    async applyRecurringTemplates(year, month) {
-      const templateRows = unwrap(
-        await supabase
-          .from("recurring_templates")
-          .select("*")
-          .eq("owner", userId),
-      ) as RecurringTemplateRow[];
-      if (templateRows.length === 0) return [];
-
-      const daysInMonth = new Date(Number(year), Number(month), 0).getDate();
-      const rowsToUpsert = templateRows
+    async applyRecurringTemplates(yearBig, monthBig) {
+      const year = Number(yearBig);
+      const month = Number(monthBig);
+      const recurring = await loadRecurring();
+      const due = templatesInForce(recurring, year, month)
         .filter((t) =>
-          recurringAppliesInMonth(t.frequency, t.anchor_month, Number(month)),
+          recurringAppliesInMonth(t.frequency, t.anchor_month, month),
         )
-        .map((t) => {
-          const day = Math.min(t.day_of_month, daysInMonth);
-          return {
-            owner: userId,
-            budget_id: t.budget_id,
-            date: `${Number(year)}-${pad(Number(month))}-${pad(day)}`,
-            amount_cents: t.amount_cents,
-            notes: t.notes,
-            recurring_template_id: t.id,
-          };
+        .flatMap((template) => {
+          const budget = resolveBudgetForMonth(
+            template,
+            recurring.budgets,
+            year,
+            month,
+          );
+          // No budget with this name yet this month: it's applied as soon as
+          // one is created, rather than landing on an old month's budget
+          // where it wouldn't count towards any total.
+          return budget ? [{ template, budget }] : [];
         });
-      if (rowsToUpsert.length === 0) return [];
+      if (due.length === 0) return [];
 
-      const inserted = unwrap(
-        await supabase
+      const { start, end } = monthRange(yearBig, monthBig);
+      const existing = await fetchAllPages<{
+        id: number | string;
+        budget_id: number | string;
+        recurring_template_id: number | string;
+      }>((from, to) =>
+        supabase
           .from("expenses")
-          .upsert(rowsToUpsert, {
-            onConflict: "owner,recurring_template_id,date",
-            ignoreDuplicates: true,
-          })
-          .select(),
-      ) as ExpenseRow[];
-      return Promise.all(inserted.map(mapExpense));
+          .select("id, budget_id, recurring_template_id", { count: "exact" })
+          .eq("owner", userId)
+          .in(
+            "recurring_template_id",
+            due.map(({ template }) => template.id),
+          )
+          .gte("date", start)
+          .lt("date", end)
+          .order("id")
+          .range(from, to),
+      );
+      const thisMonthBudgetIds = new Set(
+        recurring.budgets
+          .filter((b) => b.year === year && b.month === month)
+          .map((b) => String(b.id)),
+      );
+
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const changed: ExpenseRow[] = [];
+      const rowsToUpsert: Record<string, unknown>[] = [];
+      for (const { template, budget } of due) {
+        const applied = existing.filter(
+          (e) => String(e.recurring_template_id) === String(template.id),
+        );
+        if (applied.length === 0) {
+          const day = Math.min(template.day_of_month, daysInMonth);
+          rowsToUpsert.push({
+            owner: userId,
+            budget_id: budget.id,
+            date: `${year}-${pad(month)}-${pad(day)}`,
+            amount_cents: template.amount_cents,
+            notes: template.notes,
+            recurring_template_id: template.id,
+          });
+          continue;
+        }
+        // Earlier versions filed these under the month the template was
+        // created in. Move this month's onto this month's budget.
+        const misfiled = applied.filter(
+          (e) => !thisMonthBudgetIds.has(String(e.budget_id)),
+        );
+        if (misfiled.length > 0) {
+          changed.push(
+            ...(unwrap(
+              await supabase
+                .from("expenses")
+                .update({ budget_id: budget.id })
+                .eq("owner", userId)
+                .in(
+                  "id",
+                  misfiled.map((e) => e.id),
+                )
+                .select(),
+            ) as ExpenseRow[]),
+          );
+        }
+      }
+
+      if (rowsToUpsert.length > 0) {
+        changed.push(
+          ...(unwrap(
+            await supabase
+              .from("expenses")
+              .upsert(rowsToUpsert, {
+                onConflict: "owner,recurring_template_id,date",
+                ignoreDuplicates: true,
+              })
+              .select(),
+          ) as ExpenseRow[]),
+        );
+      }
+      return mapExpenses(changed);
     },
 
     async contributeSavingsGoal(id, amountCents) {
@@ -1151,6 +1278,14 @@ export function createSupabaseBackend(userId: string): Backend {
       const deleted = (data?.length ?? 0) > 0;
 
       if (deleted && existingRow?.receipt_url) {
+        // The parts of a split expense share one photo - keep it until the
+        // last of them is gone.
+        const { count, error: countError } = await supabase
+          .from("expenses")
+          .select("id", { count: "exact", head: true })
+          .eq("owner", userId)
+          .eq("receipt_url", existingRow.receipt_url);
+        if (countError || count !== 0) return deleted;
         await supabase.storage
           .from(RECEIPTS_BUCKET)
           .remove([existingRow.receipt_url]);
@@ -1192,11 +1327,16 @@ export function createSupabaseBackend(userId: string): Backend {
     },
 
     async deleteRecurringTemplate(id) {
+      const { templates, budgets } = await loadRecurring();
+      const template = templates.find((t) => BigInt(t.id) === id);
+      if (!template) return false;
+      // Older copies of the same bill go too, or the next one back would
+      // take its place and the bill would never go away.
       const { data, error } = await supabase
         .from("recurring_templates")
         .delete()
         .eq("owner", userId)
-        .eq("id", id)
+        .in("id", templateAndOlderCopies(template, templates, budgets))
         .select();
       if (error) throw new Error(error.message);
       return (data?.length ?? 0) > 0;
@@ -1214,34 +1354,15 @@ export function createSupabaseBackend(userId: string): Backend {
     },
 
     async exportAllData() {
-      const results = await Promise.all([
-        supabase.from("budgets").select("*").eq("owner", userId),
-        supabase.from("expenses").select("*").eq("owner", userId),
-        supabase.from("recurring_templates").select("*").eq("owner", userId),
-        supabase.from("recurring_incomes").select("*").eq("owner", userId),
-        supabase.from("bill_payments").select("*").eq("owner", userId),
-        supabase.from("incomes").select("*").eq("owner", userId),
-        supabase.from("savings_goals").select("*").eq("owner", userId),
-        supabase.from("budget_templates").select("*").eq("owner", userId),
-        supabase
-          .from("budget_template_categories")
-          .select("*")
-          .eq("owner", userId),
-        supabase.from("notes").select("*").eq("owner", userId),
-        supabase.from("categories").select("*").eq("owner", userId),
-        supabase.from("accounts").select("*").eq("owner", userId),
-        supabase.from("category_rules").select("*").eq("owner", userId),
-        supabase
-          .from("user_settings")
-          .select("*")
-          .eq("owner", userId)
-          .maybeSingle(),
-      ]);
-
-      const failed = results.find((r) => r.error);
-      if (failed?.error) {
-        throw new Error(`Export failed: ${failed.error.message}`);
-      }
+      const readAll = (table: string) =>
+        fetchAllPages<Record<string, unknown>>((from, to) =>
+          supabase
+            .from(table)
+            .select("*", { count: "exact" })
+            .eq("owner", userId)
+            .order("id")
+            .range(from, to),
+        );
 
       const [
         budgets,
@@ -1258,25 +1379,45 @@ export function createSupabaseBackend(userId: string): Backend {
         accounts,
         categoryRules,
         userSettings,
-      ] = results;
+      ] = await Promise.all([
+        readAll("budgets"),
+        readAll("expenses"),
+        readAll("recurring_templates"),
+        readAll("recurring_incomes"),
+        readAll("bill_payments"),
+        readAll("incomes"),
+        readAll("savings_goals"),
+        readAll("budget_templates"),
+        readAll("budget_template_categories"),
+        readAll("notes"),
+        readAll("categories"),
+        readAll("accounts"),
+        readAll("category_rules"),
+        supabase
+          .from("user_settings")
+          .select("*")
+          .eq("owner", userId)
+          .maybeSingle()
+          .then((r) => unwrapNullable(r)),
+      ]);
 
       return JSON.stringify(
         {
           version: 4,
-          budgets: budgets.data ?? [],
-          expenses: expenses.data ?? [],
-          recurringTemplates: recurringTemplates.data ?? [],
-          recurringIncomes: recurringIncomes.data ?? [],
-          billPayments: billPayments.data ?? [],
-          incomes: incomes.data ?? [],
-          savingsGoals: savingsGoals.data ?? [],
-          budgetTemplates: budgetTemplates.data ?? [],
-          budgetTemplateCategories: budgetTemplateCategories.data ?? [],
-          notes: notes.data ?? [],
-          categories: categories.data ?? [],
-          accounts: accounts.data ?? [],
-          categoryRules: categoryRules.data ?? [],
-          userSettings: userSettings.data ?? {
+          budgets,
+          expenses,
+          recurringTemplates,
+          recurringIncomes,
+          billPayments,
+          incomes,
+          savingsGoals,
+          budgetTemplates,
+          budgetTemplateCategories,
+          notes,
+          categories,
+          accounts,
+          categoryRules,
+          userSettings: userSettings ?? {
             alert_threshold_percent: 80,
             savings_floor_cents: 0,
           },
@@ -1353,14 +1494,16 @@ export function createSupabaseBackend(userId: string): Backend {
     },
 
     async getCategoryBreakdownForRange(startDate, endDate) {
-      const expenseRows = unwrap(
-        await supabase
+      const expenseRows = await fetchAllPages<ExpenseRow>((from, to) =>
+        supabase
           .from("expenses")
-          .select("*")
+          .select("*", { count: "exact" })
           .eq("owner", userId)
           .gte("date", startDate)
-          .lte("date", endDate),
-      ) as ExpenseRow[];
+          .lte("date", endDate)
+          .order("id")
+          .range(from, to),
+      );
 
       const totals = new Map<string, bigint>();
       for (const row of expenseRows) {
@@ -1437,15 +1580,18 @@ export function createSupabaseBackend(userId: string): Backend {
 
       const expenseRows =
         relevantIds.length > 0
-          ? (unwrap(
-              await supabase
-                .from("expenses")
-                .select("date, amount_cents")
-                .eq("owner", userId)
-                .in("budget_id", relevantIds)
-                .gte("date", start)
-                .lt("date", end),
-            ) as { date: string; amount_cents: string }[])
+          ? await fetchAllPages<{ date: string; amount_cents: string }>(
+              (from, to) =>
+                supabase
+                  .from("expenses")
+                  .select("date, amount_cents", { count: "exact" })
+                  .eq("owner", userId)
+                  .in("budget_id", relevantIds)
+                  .gte("date", start)
+                  .lt("date", end)
+                  .order("id")
+                  .range(from, to),
+            )
           : [];
 
       return monthList.map(({ year, month }): CategoryTrendPoint => {
@@ -1466,14 +1612,19 @@ export function createSupabaseBackend(userId: string): Backend {
 
     async getDailySpending(year, month) {
       const { start, end } = monthRange(year, month);
-      const expenseRows = unwrap(
-        await supabase
+      const expenseRows = await fetchAllPages<{
+        date: string;
+        amount_cents: string;
+      }>((from, to) =>
+        supabase
           .from("expenses")
-          .select("date, amount_cents")
+          .select("date, amount_cents", { count: "exact" })
           .eq("owner", userId)
           .gte("date", start)
-          .lt("date", end),
-      ) as { date: string; amount_cents: string }[];
+          .lt("date", end)
+          .order("id")
+          .range(from, to),
+      );
 
       const totalsByDay = new Map<number, bigint>();
       for (const row of expenseRows) {
@@ -1506,14 +1657,16 @@ export function createSupabaseBackend(userId: string): Backend {
     },
 
     async getExpensesInRange(startDate, endDate) {
-      const rows = unwrap(
-        await supabase
+      const rows = await fetchAllPages<ExpenseRow>((from, to) =>
+        supabase
           .from("expenses")
-          .select("*")
+          .select("*", { count: "exact" })
           .eq("owner", userId)
           .gte("date", startDate)
-          .lte("date", endDate),
-      ) as ExpenseRow[];
+          .lte("date", endDate)
+          .order("id")
+          .range(from, to),
+      );
       return mapExpenses(rows);
     },
 
@@ -1542,32 +1695,21 @@ export function createSupabaseBackend(userId: string): Backend {
       );
 
       const [budgetRows, expenseRows] = await Promise.all([
-        supabase
-          .from("budgets")
-          .select("id, year, month")
-          .eq("owner", userId)
-          .then(
-            (r) =>
-              unwrap(r) as {
-                id: number | string;
-                year: number;
-                month: number;
-              }[],
-          ),
-        supabase
-          .from("expenses")
-          .select("date, budget_id, amount_cents")
-          .eq("owner", userId)
-          .gte("date", start)
-          .lt("date", end)
-          .then(
-            (r) =>
-              unwrap(r) as {
-                date: string;
-                budget_id: number | string;
-                amount_cents: string;
-              }[],
-          ),
+        loadBudgetRefs(),
+        fetchAllPages<{
+          date: string;
+          budget_id: number | string;
+          amount_cents: string;
+        }>((from, to) =>
+          supabase
+            .from("expenses")
+            .select("date, budget_id, amount_cents", { count: "exact" })
+            .eq("owner", userId)
+            .gte("date", start)
+            .lt("date", end)
+            .order("id")
+            .range(from, to),
+        ),
       ]);
 
       return monthList.map(({ year, month }): MonthlyTrendPoint => {
@@ -1625,55 +1767,52 @@ export function createSupabaseBackend(userId: string): Backend {
     },
 
     async getUpcomingBills(withinDays) {
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = now.getMonth() + 1;
-      const today = now.getDate();
-      const within = Number(withinDays);
-
-      const [templateRows, paymentRows, budgetRows] = await Promise.all([
-        supabase
-          .from("recurring_templates")
-          .select("*")
-          .eq("owner", userId)
-          .then((r) => unwrap(r) as RecurringTemplateRow[]),
+      const today = new Date();
+      const next = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+      const [recurring, paymentRows] = await Promise.all([
+        loadRecurring(),
         supabase
           .from("bill_payments")
           .select("*")
           .eq("owner", userId)
-          .eq("year", year)
-          .eq("month", month)
+          .in("year", [today.getFullYear(), next.getFullYear()])
+          .in("month", [today.getMonth() + 1, next.getMonth() + 1])
           .then((r) => unwrap(r) as BillPaymentRow[]),
-        supabase
-          .from("budgets")
-          .select("*")
-          .eq("owner", userId)
-          .then((r) => unwrap(r) as BudgetRow[]),
       ]);
+      const budgetNames = new Map(
+        recurring.budgets.map((b) => [String(b.id), b.name]),
+      );
 
-      const results: UpcomingBill[] = [];
-      for (const templateRow of templateRows) {
-        const payment = paymentRows.find(
-          (p) => p.recurring_template_id === String(templateRow.id),
-        );
-        if (payment?.paid_date != null) continue;
-
-        const daysUntilDue = templateRow.day_of_month - today;
-        if (daysUntilDue > within) continue;
-
-        const budgetRow = budgetRows.find(
-          (b) => String(b.id) === String(templateRow.budget_id),
-        );
-        results.push({
-          id: String(templateRow.id),
-          name: templateRow.name,
-          amountCents: BigInt(templateRow.amount_cents),
-          dueDay: BigInt(templateRow.day_of_month),
-          budgetName: budgetRow?.name ?? "Unknown",
-          daysUntilDue,
-        });
-      }
-      return results;
+      return templatesInForce(
+        recurring,
+        today.getFullYear(),
+        today.getMonth() + 1,
+      )
+        .flatMap((template) =>
+          billOccurrencesDue(template, today, Number(withinDays))
+            .filter(
+              (due) =>
+                !paymentRows.some(
+                  (p) =>
+                    String(p.recurring_template_id) === String(template.id) &&
+                    p.year === due.year &&
+                    p.month === due.month &&
+                    p.paid_date != null,
+                ),
+            )
+            .map(
+              (due): UpcomingBill => ({
+                id: `${template.id}-${due.year}-${pad(due.month)}`,
+                name: template.name,
+                amountCents: BigInt(template.amount_cents),
+                dueDay: BigInt(due.day),
+                budgetName:
+                  budgetNames.get(String(template.budget_id)) ?? "Unknown",
+                daysUntilDue: due.daysUntilDue,
+              }),
+            ),
+        )
+        .sort((a, b) => a.daysUntilDue - b.daysUntilDue);
     },
 
     async getUserSettings() {
@@ -1789,25 +1928,29 @@ export function createSupabaseBackend(userId: string): Backend {
     },
 
     async listExpenses(budgetId) {
-      const rows = unwrap(
-        await supabase
+      const rows = await fetchAllPages<ExpenseRow>((from, to) =>
+        supabase
           .from("expenses")
-          .select("*")
+          .select("*", { count: "exact" })
           .eq("owner", userId)
-          .eq("budget_id", budgetId),
-      ) as ExpenseRow[];
+          .eq("budget_id", budgetId)
+          .order("id")
+          .range(from, to),
+      );
       return mapExpenses(rows);
     },
 
     async listExpensesWithReceipts() {
-      const rows = unwrap(
-        await supabase
+      const rows = await fetchAllPages<ExpenseRow>((from, to) =>
+        supabase
           .from("expenses")
-          .select("*")
+          .select("*", { count: "exact" })
           .eq("owner", userId)
           .not("receipt_url", "is", null)
-          .order("date", { ascending: false }),
-      ) as ExpenseRow[];
+          .order("date", { ascending: false })
+          .order("id")
+          .range(from, to),
+      );
       return mapExpenses(rows);
     },
 
@@ -1842,14 +1985,17 @@ export function createSupabaseBackend(userId: string): Backend {
     },
 
     async listRecurringTemplates(budgetId) {
-      const rows = unwrap(
-        await supabase
-          .from("recurring_templates")
-          .select("*")
-          .eq("owner", userId)
-          .eq("budget_id", budgetId),
-      ) as RecurringTemplateRow[];
-      return rows.map(mapRecurringTemplate);
+      const recurring = await loadRecurringShared();
+      const budget = recurring.budgets.find((b) => BigInt(b.id) === budgetId);
+      if (!budget) return [];
+      const { year, month } = budget;
+      return templatesInForce(recurring, year, month)
+        .filter(
+          (t) =>
+            resolveBudgetForMonth(t, recurring.budgets, year, month) ===
+              budget || String(t.budget_id) === String(budget.id),
+        )
+        .map(mapRecurringTemplate);
     },
 
     async listSavingsGoals() {
@@ -1867,27 +2013,29 @@ export function createSupabaseBackend(userId: string): Backend {
       minAmountCents,
       maxAmountCents,
     ) {
-      let query = supabase
-        .from("expenses")
-        .select("*")
-        .eq("owner", userId)
-        .gte("date", startDate)
-        .lte("date", endDate);
+      const rows = await fetchAllPages<ExpenseRow>((from, to) => {
+        let query = supabase
+          .from("expenses")
+          .select("*", { count: "exact" })
+          .eq("owner", userId)
+          .gte("date", startDate)
+          .lte("date", endDate);
 
-      if (categoryId != null) {
-        query = query.eq("budget_id", categoryId);
-      }
-      if (minAmountCents != null) {
-        query = query.gte("amount_cents", minAmountCents.toString());
-      }
-      if (maxAmountCents != null) {
-        query = query.lte("amount_cents", maxAmountCents.toString());
-      }
-      if (queryText) {
-        query = query.ilike("notes", `%${queryText}%`);
-      }
+        if (categoryId != null) {
+          query = query.eq("budget_id", categoryId);
+        }
+        if (minAmountCents != null) {
+          query = query.gte("amount_cents", minAmountCents.toString());
+        }
+        if (maxAmountCents != null) {
+          query = query.lte("amount_cents", maxAmountCents.toString());
+        }
+        if (queryText) {
+          query = query.ilike("notes", `%${queryText}%`);
+        }
 
-      const rows = unwrap(await query) as ExpenseRow[];
+        return query.order("id").range(from, to);
+      });
       return mapExpenses(rows);
     },
 
@@ -2070,7 +2218,7 @@ export function createSupabaseBackend(userId: string): Backend {
           name: input.name,
           day_of_month: Number(input.dayOfMonth),
           amount_cents: input.amountCents.toString(),
-          budget_id: input.budgetId,
+          // budget_id stays as it was: it records the month the bill started.
           frequency: input.frequency,
           anchor_month:
             input.anchorMonth != null ? Number(input.anchorMonth) : null,

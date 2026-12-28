@@ -1,3 +1,5 @@
+import { toLocalISODate } from "./localDate";
+
 export interface ParsedExpenseRow {
   date: string;
   amountCents: bigint;
@@ -16,6 +18,8 @@ export type DateFormat = "day-first" | "month-first";
 export interface CsvParseResult {
   rows: ParsedExpenseRow[];
   errors: string[];
+  /** Deposits left out, because only money going out is imported. */
+  skippedIncome?: number;
 }
 
 const DATE_COLUMN_NAMES = [
@@ -40,8 +44,8 @@ const NOTES_COLUMN_NAMES = [
   "narrative",
 ];
 
-/** Splits one CSV line into fields, honoring double-quoted fields with embedded commas/quotes. */
-export function splitCsvLine(line: string): string[] {
+/** Splits one CSV line into fields on `delimiter`, honoring double-quoted fields with embedded commas/quotes. */
+export function splitCsvLine(line: string, delimiter = ","): string[] {
   const fields: string[] = [];
   let current = "";
   let inQuotes = false;
@@ -61,7 +65,7 @@ export function splitCsvLine(line: string): string[] {
       }
     } else if (char === '"') {
       inQuotes = true;
-    } else if (char === ",") {
+    } else if (char === delimiter) {
       fields.push(current.trim());
       current = "";
     } else {
@@ -82,33 +86,58 @@ export function splitCsvLine(line: string): string[] {
  */
 function parseDate(raw: string, dateFormat: DateFormat): string | null {
   const trimmed = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const iso = trimmed.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+  if (iso) return toIsoDate(Number(iso[1]), Number(iso[2]), Number(iso[3]));
 
   const numeric = trimmed.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
   if (numeric) {
     const [, first, second, yearRaw] = numeric;
     const day = Number(dateFormat === "day-first" ? first : second);
     const month = Number(dateFormat === "day-first" ? second : first);
-    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-    const year = yearRaw.length === 2 ? `20${yearRaw}` : yearRaw;
-    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    return toIsoDate(
+      Number(yearRaw.length === 2 ? `20${yearRaw}` : yearRaw),
+      month,
+      day,
+    );
   }
 
   const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) return null;
-  const y = parsed.getFullYear();
-  const m = String(parsed.getMonth() + 1).padStart(2, "0");
-  const d = String(parsed.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return toLocalISODate(parsed);
 }
 
-/** Accepts "12.50", "N$12.50", "$12.50", "1,234.56", "-12.50" (sign is dropped -- always an expense). */
-function parseAmountCents(raw: string): bigint | null {
-  const cleaned = raw.trim().replace(/[^0-9.\-]/g, "");
-  if (!cleaned) return null;
-  const n = Number.parseFloat(cleaned);
-  if (!Number.isFinite(n) || n === 0) return null;
-  return BigInt(Math.round(Math.abs(n) * 100));
+/** Null for a day that doesn't exist (31 February), which Postgres would reject. */
+function toIsoDate(year: number, month: number, day: number): string | null {
+  if (month < 1 || month > 12 || day < 1) return null;
+  if (day > new Date(year, month, 0).getDate()) return null;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * Accepts "12.50", "N$12.50", "1,234.56", "1 234,56", "-12.50", "(12.50)" and
+ * "12.50 Cr". The sign is kept: negative is money out, positive is money in
+ * (or unsigned).
+ */
+function parseSignedCents(raw: string): bigint | null {
+  const trimmed = raw.trim();
+  const isCredit = /cr\.?$/i.test(trimmed);
+  const isNegative =
+    !isCredit &&
+    (/^\(.*\)$/.test(trimmed) ||
+      /[-\u2212]/.test(trimmed) ||
+      /dr\.?$/i.test(trimmed));
+
+  let digits = trimmed.replace(/[^0-9.,]/g, "").replace(/[.,]+$/, "");
+  // Whichever separator comes last, with one or two digits after it, marks
+  // the cents. Every other separator is grouping thousands.
+  const decimal = digits.match(/[.,](\d{1,2})$/);
+  const fraction = decimal?.[1] ?? "";
+  if (decimal) digits = digits.slice(0, -decimal[0].length);
+  const whole = digits.replace(/[.,]/g, "");
+  if (!whole && !fraction) return null;
+
+  const cents = BigInt((whole || "0") + fraction.padEnd(2, "0"));
+  return isNegative ? -cents : cents;
 }
 
 function findColumn(header: string[], candidates: string[]): number {
@@ -154,12 +183,14 @@ const MAX_PREAMBLE_LINES = 15;
  */
 function findHeaderRow(
   lines: string[],
-): { index: number; columns: ColumnMap } | null {
+): { index: number; columns: ColumnMap; delimiter: string } | null {
   const searchLimit = Math.min(lines.length, MAX_PREAMBLE_LINES);
   for (let i = 0; i < searchLimit; i++) {
-    const columns = findHeaderColumns(splitCsvLine(lines[i]));
-    if (hasUsableColumns(columns)) {
-      return { index: i, columns };
+    for (const delimiter of [",", ";", "\t"]) {
+      const columns = findHeaderColumns(splitCsvLine(lines[i], delimiter));
+      if (hasUsableColumns(columns)) {
+        return { index: i, columns, delimiter };
+      }
     }
   }
   return null;
@@ -170,9 +201,11 @@ function findHeaderRow(
  * name variants (Date/Transaction Date, Amount, Debit/Credit,
  * Notes/Description/Memo) in any order/casing, and skips a handful of
  * preamble rows before the real header if the file has them (account
- * number, statement period, etc. - common in real bank exports). A row with
- * only a credit/deposit value is income, not an expense, and is skipped
- * without being reported as an error. `dateFormat` (default "day-first")
+ * number, statement period, etc. - common in real bank exports). Commas,
+ * semicolons and tabs all work as separators. Deposits are income, not
+ * expenses: they're left out and counted in `skippedIncome`. In a single
+ * "Amount" column that means positive rows, but only when the file also has
+ * negative ones - a file of plain positive amounts is a list of expenses. `dateFormat` (default "day-first")
  * controls how ambiguous numeric dates like 03/04/2026 are read - see
  * parseDate above.
  */
@@ -198,51 +231,70 @@ export function parseExpensesCsv(
     };
   }
   const { dateIdx, amountIdx, debitIdx, creditIdx, notesIdx } = header.columns;
+  const records = lines
+    .slice(header.index + 1)
+    .map((line) => splitCsvLine(line, header.delimiter));
+
+  const isSigned =
+    amountIdx !== -1 &&
+    records.some((fields) => {
+      const cents = parseSignedCents(fields[amountIdx] ?? "");
+      return cents != null && cents < 0n;
+    });
 
   const rows: ParsedExpenseRow[] = [];
   const errors: string[] = [];
+  let skippedIncome = 0;
 
-  for (let i = header.index + 1; i < lines.length; i++) {
-    const lineNumber = i + 1;
-    const fields = splitCsvLine(lines[i]);
-
+  records.forEach((fields, i) => {
+    const lineNumber = header.index + i + 2;
     const dateRaw = fields[dateIdx];
     // Prefer a single combined amount column when present; otherwise fall
     // back to the debit/credit pair.
     const amountRaw = amountIdx !== -1 ? fields[amountIdx] : fields[debitIdx];
-    const creditRaw = creditIdx !== -1 ? fields[creditIdx] : undefined;
+    const cents = parseSignedCents(amountRaw ?? "");
 
     if (!dateRaw) {
       errors.push(`Row ${lineNumber}: missing date.`);
-      continue;
+      return;
+    }
+
+    // An empty or 0.00 debit next to a credit value is money coming in.
+    const creditRaw = creditIdx !== -1 ? fields[creditIdx] : undefined;
+    const isCreditRow =
+      amountIdx === -1 && !cents && !!parseSignedCents(creditRaw ?? "");
+    const isDeposit =
+      amountIdx !== -1 &&
+      cents != null &&
+      cents > 0n &&
+      (isSigned || /cr\.?$/i.test((amountRaw ?? "").trim()));
+    if (isCreditRow || isDeposit) {
+      skippedIncome++;
+      return;
     }
 
     if (!amountRaw?.trim()) {
-      // Nothing in the debit column - a credit-only row is income, silently
-      // skipped rather than reported as a broken row.
-      if (creditRaw?.trim()) continue;
       errors.push(`Row ${lineNumber}: missing amount.`);
-      continue;
+      return;
     }
 
     const date = parseDate(dateRaw, dateFormat);
     if (!date) {
       errors.push(`Row ${lineNumber}: couldn't understand date "${dateRaw}".`);
-      continue;
+      return;
     }
 
-    const amountCents = parseAmountCents(amountRaw);
-    if (amountCents == null) {
+    if (!cents) {
       errors.push(
         `Row ${lineNumber}: couldn't understand amount "${amountRaw}".`,
       );
-      continue;
+      return;
     }
 
     const notes =
       notesIdx !== -1 ? fields[notesIdx]?.trim() || undefined : undefined;
-    rows.push({ date, amountCents, notes });
-  }
+    rows.push({ date, amountCents: cents < 0n ? -cents : cents, notes });
+  });
 
-  return { rows, errors };
+  return { rows, errors, skippedIncome };
 }

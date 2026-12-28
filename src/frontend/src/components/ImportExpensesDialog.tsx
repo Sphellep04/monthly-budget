@@ -222,6 +222,9 @@ export function ImportExpensesDialog({
                   ? `, ${parseResult.errors.length} row${parseResult.errors.length !== 1 ? "s" : ""} skipped`
                   : ""}
                 .
+                {parseResult.skippedIncome
+                  ? ` ${parseResult.skippedIncome} deposit${parseResult.skippedIncome !== 1 ? "s" : ""} left out, because only money going out is imported.`
+                  : ""}
               </p>
 
               <button

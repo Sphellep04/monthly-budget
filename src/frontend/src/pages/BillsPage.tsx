@@ -22,6 +22,8 @@ import {
   useRecurringTemplatesForBudgets,
   useUpdateBillPayment,
 } from "../hooks/useBudget";
+import { toLocalISODate } from "../lib/localDate";
+import { recurringAppliesInMonth } from "../lib/recurring";
 import type { BillPayment, BillStatus, RecurringTemplate } from "../types";
 import { formatCents, getMonthName } from "../types";
 
@@ -138,7 +140,7 @@ interface MarkPaidDialogProps {
 }
 
 function MarkPaidDialog({ bill, year, month, onClose }: MarkPaidDialogProps) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toLocalISODate();
   const [paidDate, setPaidDate] = useState(today);
   const [paidAmount, setPaidAmount] = useState(
     bill ? String(Number(bill.template.amountCents) / 100) : "",
@@ -366,13 +368,23 @@ export function BillsPage() {
   const allTemplates = useMemo(
     () =>
       budgets.flatMap((budget) =>
-        (templatesByBudget.get(budget.id.toString()) ?? []).map((template) => ({
-          template,
-          budgetName: budget.name,
-          budgetCategory: budget.category,
-        })),
+        (templatesByBudget.get(budget.id.toString()) ?? [])
+          .filter((template) =>
+            recurringAppliesInMonth(
+              template.frequency,
+              template.anchorMonth != null
+                ? Number(template.anchorMonth)
+                : null,
+              month,
+            ),
+          )
+          .map((template) => ({
+            template,
+            budgetName: budget.name,
+            budgetCategory: budget.category,
+          })),
       ),
-    [budgets, templatesByBudget],
+    [budgets, templatesByBudget, month],
   );
 
   const isLoading = budgetsLoading || paymentsLoading || templatesLoading;
