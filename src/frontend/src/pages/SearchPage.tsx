@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useCallback, useMemo, useState } from "react";
+import { PageTitle } from "../components/Art";
 import { QueryErrorState } from "../components/QueryErrorState";
 import {
   useGetExpensesInRange,
@@ -19,7 +20,7 @@ import {
   useSearchExpenses,
 } from "../hooks/useBudget";
 import { toLocalISODate } from "../lib/localDate";
-import { formatCents } from "../types";
+import { formatCents, formatMoney } from "../types";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -130,7 +131,13 @@ export function SearchPage() {
     !shouldSearch,
   );
 
-  const results = shouldSearch ? (searchResults ?? []) : (defaultResults ?? []);
+  const results = useMemo(
+    () =>
+      [...((shouldSearch ? searchResults : defaultResults) ?? [])].sort(
+        (a, b) => b.date.localeCompare(a.date),
+      ),
+    [shouldSearch, searchResults, defaultResults],
+  );
   const isLoading = shouldSearch ? searchLoading : defaultLoading;
   const isError = shouldSearch ? searchError : defaultError;
   const retry = shouldSearch ? refetchSearch : refetchDefault;
@@ -172,14 +179,13 @@ export function SearchPage() {
   return (
     <div className="flex flex-col min-h-screen bg-background">
       {/* Page header */}
-      <div className="bg-card border-b border-border px-6 py-5 shadow-subtle">
+      <div className="px-4 md:px-6 pt-6 pb-1">
         <div className="max-w-5xl mx-auto">
-          <h1 className="font-display font-bold text-xl text-foreground leading-tight">
-            Search Expenses
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Filter by name, category, date range, or amount
-          </p>
+          <PageTitle
+            title="Search"
+            sub="Find any expense by name, date or amount"
+            art="glass"
+          />
         </div>
       </div>
 
@@ -292,7 +298,7 @@ export function SearchPage() {
                   onChange={(e) => set("minAmount", e.target.value)}
                   className="h-9 text-sm bg-background border-input w-full"
                 />
-                <span className="text-muted-foreground/60 text-xs flex-shrink-0">
+                <span className="text-muted-foreground text-xs flex-shrink-0">
                   –
                 </span>
                 <Input
@@ -312,10 +318,10 @@ export function SearchPage() {
         {!isLoading && results.length > 0 && (
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-card border border-border rounded-xl p-4 shadow-subtle">
-              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-1">
+              <p className="text-xs text-muted-foreground font-medium mb-1">
                 Results
               </p>
-              <p className="text-2xl font-display font-bold text-foreground">
+              <p className="text-xl md:text-2xl font-display font-bold tabular-nums text-foreground">
                 {results.length}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -323,11 +329,11 @@ export function SearchPage() {
               </p>
             </div>
             <div className="bg-card border border-border rounded-xl p-4 shadow-subtle">
-              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-1">
+              <p className="text-xs text-muted-foreground font-medium mb-1">
                 Total Spent
               </p>
-              <p className="text-2xl font-display font-bold text-primary">
-                {formatCents(totalCents)}
+              <p className="text-xl md:text-2xl font-display font-bold tabular-nums text-primary">
+                {formatMoney(totalCents)}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 across all results
@@ -421,7 +427,7 @@ export function SearchPage() {
                               {budget?.name ?? "Unknown"}
                             </p>
                             {budget && (
-                              <p className="text-xs text-muted-foreground/70 truncate">
+                              <p className="text-xs text-muted-foreground truncate">
                                 {budget.category}
                               </p>
                             )}
@@ -436,7 +442,7 @@ export function SearchPage() {
                               {expense.notes}
                             </p>
                           ) : (
-                            <span className="text-xs text-muted-foreground/40 italic">
+                            <span className="text-xs text-muted-foreground italic">
                               No notes
                             </span>
                           )}
@@ -455,7 +461,7 @@ export function SearchPage() {
                             >
                               <Badge
                                 variant="secondary"
-                                className="text-[11px] px-1.5 py-0.5 cursor-pointer hover:bg-primary/10 transition-colors"
+                                className="text-xs px-1.5 py-0.5 cursor-pointer hover:bg-primary/10 transition-colors"
                               >
                                 View
                               </Badge>

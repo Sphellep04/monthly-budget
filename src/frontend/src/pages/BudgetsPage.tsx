@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PageTitle } from "../components/Art";
 import { BudgetForm, type BudgetFormValues } from "../components/BudgetForm";
 import { BudgetList } from "../components/BudgetList";
 import { MonthSelector } from "../components/MonthSelector";
@@ -18,7 +19,7 @@ import {
   useListBudgets,
 } from "../hooks/useBudget";
 import { shiftMonth } from "../lib/monthMath";
-import { formatCents, getMonthName } from "../types";
+import { formatMoney, getMonthName } from "../types";
 
 export function BudgetsPage() {
   const now = new Date();
@@ -77,20 +78,14 @@ export function BudgetsPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8 space-y-8 page-enter">
+    <div className="max-w-3xl mx-auto p-4 md:p-6 space-y-6 page-enter">
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-primary mb-1.5">
-            Monthly Tracker
-          </p>
-          <h1 className="font-display text-4xl font-bold text-foreground tracking-tight leading-none">
-            Budgets
-          </h1>
-          <p className="text-muted-foreground text-sm mt-2">
-            Manage your spending limits for {getMonthName(month)} {year}
-          </p>
-        </div>
+        <PageTitle
+          title="Budgets"
+          sub={`Your limits for ${getMonthName(month)} ${year}`}
+          art="wallet"
+        />
         <Button
           onClick={() => setDialogOpen(true)}
           className="self-start sm:self-auto button-hover shadow-elevated"
@@ -134,23 +129,21 @@ export function BudgetsPage() {
 
       {/* Summary strip */}
       {!isLoading && budgets.length > 0 && (
-        <div className="grid grid-cols-2 gap-4 slide-up">
+        <div className="grid grid-cols-2 gap-3 slide-up">
           <div className="rounded-2xl bg-card border border-border px-5 py-4 shadow-subtle relative overflow-hidden group">
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent pointer-events-none" />
-            <p className="text-[12px] text-muted-foreground uppercase tracking-widest font-semibold mb-2">
+            <p className="text-xs text-muted-foreground font-semibold mb-2">
               Total Budgets
             </p>
-            <p className="font-display text-3xl font-bold text-foreground tabular-nums">
+            <p className="font-display text-2xl md:text-3xl font-bold text-foreground tabular-nums truncate">
               {budgets.length}
             </p>
           </div>
           <div className="rounded-2xl bg-card border border-border px-5 py-4 shadow-subtle relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-br from-secondary/5 to-transparent pointer-events-none" />
-            <p className="text-[12px] text-muted-foreground uppercase tracking-widest font-semibold mb-2">
+            <p className="text-xs text-muted-foreground font-semibold mb-2">
               Combined Limit
             </p>
-            <p className="font-display text-3xl font-bold text-foreground tabular-nums">
-              {formatCents(totalLimit)}
+            <p className="font-display text-2xl md:text-3xl font-bold text-foreground tabular-nums truncate">
+              {formatMoney(totalLimit)}
             </p>
           </div>
         </div>
@@ -159,7 +152,7 @@ export function BudgetsPage() {
       {/* Budget list */}
       <section>
         <div className="flex items-center gap-3 mb-4">
-          <h2 className="font-display text-xs font-bold text-muted-foreground uppercase tracking-widest">
+          <h2 className="font-display text-xs font-bold text-muted-foreground">
             {getMonthName(month)} Budgets
           </h2>
           <div className="flex-1 h-px bg-border" />
@@ -190,6 +183,7 @@ export function BudgetsPage() {
             </DialogDescription>
           </DialogHeader>
           <BudgetForm
+            others={budgets}
             onSubmit={handleAddBudget}
             onCancel={() => setDialogOpen(false)}
             isPending={createBudget.isPending}

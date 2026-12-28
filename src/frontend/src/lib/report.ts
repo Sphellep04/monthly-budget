@@ -226,3 +226,103 @@ export function percentChange(current: bigint, previous: bigint) {
   if (previous === 0n) return null;
   return Math.round((Number(current - previous) / Number(previous)) * 100);
 }
+
+export function cumulative(values: number[]): number[] {
+  let total = 0;
+  return values.map((v) => {
+    total += v;
+    return total;
+  });
+}
+
+/**
+ * A curve through every point that never dips between two of them, so a
+ * running total can't look as if money came back.
+ */
+export function smoothPath(points: [number, number][]): string {
+  if (points.length === 0) return "";
+  const f = (n: number) => n.toFixed(1);
+  let d = `M${f(points[0][0])} ${f(points[0][1])}`;
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    const mid = (x0 + x1) / 2;
+    d += `C${f(mid)} ${f(y0)} ${f(mid)} ${f(y1)} ${f(x1)} ${f(y1)}`;
+  }
+  return d;
+}
+
+/** Monday first. */
+export const WEEKDAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+export const weekdayOf = (iso: string): number => (parse(iso).getDay() + 6) % 7;
+
+export function spendingByWeekday(expenses: Expense[]): bigint[] {
+  const totals = WEEKDAYS.map(() => 0n);
+  for (const e of expenses) totals[weekdayOf(e.date)] += e.amountCents;
+  return totals;
+}
+
+export interface ReportFilters {
+  budget: string | null;
+  time: string | null;
+  weekday: number | null;
+  place: string | null;
+}
+
+/**
+ * Applies every filter except the one a chart sets itself, so the chart you
+ * tapped keeps its other bars and you can switch straight to another.
+ */
+export function applyFilters(
+  expenses: Expense[],
+  filters: ReportFilters,
+  range: DateRange,
+  keyById: Map<bigint, string>,
+  except?: keyof ReportFilters,
+): Expense[] {
+  const { budget, time, weekday, place } = filters;
+  return expenses.filter(
+    (e) =>
+      (except === "budget" ||
+        budget == null ||
+        (keyById.get(e.budgetId) ?? "unknown") === budget) &&
+      (except === "time" ||
+        time == null ||
+        bucketKey(e.date, range) === time) &&
+      (except === "weekday" ||
+        weekday == null ||
+        weekdayOf(e.date) === weekday) &&
+      (except === "place" ||
+        place == null ||
+        nameKey(e.notes ?? "") === nameKey(place)),
+  );
+}
+
+/** Each budget's total per month, for ranges longer than one month. */
+export function budgetByMonth(
+  expenses: Expense[],
+  range: DateRange,
+  keyById: Map<bigint, string>,
+): { months: string[]; cells: Map<string, bigint> } {
+  const months: string[] = [];
+  const cursor = parse(`${range.start.slice(0, 7)}-01`);
+  while (toLocalISODate(cursor).slice(0, 7) <= range.end.slice(0, 7)) {
+    months.push(toLocalISODate(cursor).slice(0, 7));
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  const cells = new Map<string, bigint>();
+  for (const e of expenses) {
+    const key = `${keyById.get(e.budgetId) ?? "unknown"}|${e.date.slice(0, 7)}`;
+    cells.set(key, (cells.get(key) ?? 0n) + e.amountCents);
+  }
+  return { months, cells };
+}

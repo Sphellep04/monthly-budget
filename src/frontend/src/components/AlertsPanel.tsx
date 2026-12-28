@@ -39,7 +39,7 @@ export function AlertsPanel({
         </h3>
         <Badge
           variant="outline"
-          className="ml-auto text-[11px] font-bold px-2 py-0.5 rounded-full border bg-warning/10 text-warning border-warning/30 font-mono"
+          className="ml-auto text-xs font-bold px-2 py-0.5 rounded-full border bg-warning/10 text-warning border-warning/30 font-mono"
         >
           {alerts.length}
         </Badge>
@@ -53,7 +53,12 @@ export function AlertsPanel({
             const effectiveLimitCents = s.budget.limitCents + s.rolloverCents;
             const limit = Number(effectiveLimitCents);
             const spent = Number(s.totalSpentCents);
-            const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+            const pct =
+              limit > 0
+                ? (spent > limit ? Math.ceil : Math.round)(
+                    (spent / limit) * 100,
+                  )
+                : 0;
             const isOver = status === "over-budget";
 
             return (
@@ -68,7 +73,7 @@ export function AlertsPanel({
                   </p>
                   <p className="text-xs text-muted-foreground font-mono mt-0.5 tabular-nums">
                     {formatCents(s.totalSpentCents)}{" "}
-                    <span className="text-muted-foreground/60">of</span>{" "}
+                    <span className="text-muted-foreground">of</span>{" "}
                     {formatCents(effectiveLimitCents)}
                   </p>
                 </div>
@@ -82,13 +87,17 @@ export function AlertsPanel({
                   </span>
                   <Badge
                     variant="outline"
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border font-body ${
+                    className={`text-xs font-semibold px-2 py-0.5 rounded-full border font-body ${
                       isOver
                         ? "bg-destructive/10 text-destructive border-destructive/30"
                         : "bg-warning/10 text-warning border-warning/30"
                     }`}
                   >
-                    {isOver ? "Over" : "Near"}
+                    {isOver
+                      ? "Over"
+                      : spent === limit
+                        ? "All used"
+                        : "Nearly used"}
                   </Badge>
                 </div>
               </div>

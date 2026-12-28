@@ -272,7 +272,8 @@ export function getBudgetStatus(
     Number(summary.budget.limitCents) + Number(summary.rolloverCents);
   if (limit === 0) return "on-track";
   const pct = spent / limit;
-  if (pct >= 1) return "over-budget";
+  // Exactly on the limit is a budget used up, not one overspent: paid rent.
+  if (pct > 1) return "over-budget";
   if (pct >= threshold / 100) return "warning";
   return "on-track";
 }
@@ -290,6 +291,13 @@ export function formatCents(cents: bigint | number): string {
   const dollars = value / 100;
   const sign = dollars < 0 ? "-" : "";
   return `${sign}N$${centsFormatter.format(Math.abs(dollars))}`;
+}
+
+/** For headlines and tiles: leaves out ",00", but never hides real cents. */
+export function formatMoney(cents: bigint | number): string {
+  const value = Math.round(Number(cents));
+  const text = formatCents(value);
+  return value % 100 === 0 ? text.slice(0, -3) : text;
 }
 
 export function getMonthName(month: number): string {

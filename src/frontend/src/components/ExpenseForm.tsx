@@ -29,7 +29,7 @@ import { toLocalISODate } from "../lib/localDate";
 import { extractReceiptTotal } from "../lib/receiptAmount";
 import { computeSplitTotals, validateSplitExpense } from "../lib/splitExpense";
 import { supabase } from "../lib/supabaseClient";
-import { formatCents } from "../types";
+import { formatCents, getMonthName } from "../types";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -55,7 +55,7 @@ function FieldLabel({
   return (
     <Label
       htmlFor={htmlFor}
-      className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+      className="text-xs font-bold text-muted-foreground mb-1.5 block"
     >
       {children}
     </Label>
@@ -104,7 +104,15 @@ export function ExpenseForm({
   const createSplitExpense = useCreateSplitExpense();
   const { data: monthBudgets = [] } = useBudgets(year, month);
   const { userId } = useAuth();
-  const [date, setDate] = useState(toLocalISODate());
+  // This budget belongs to one month, and a date outside it wouldn't be counted
+  // in either month's totals.
+  const monthStart = toLocalISODate(new Date(year, month - 1, 1));
+  const monthEnd = toLocalISODate(new Date(year, month, 0));
+  const today = toLocalISODate();
+  const defaultDate =
+    today < monthStart ? monthStart : today > monthEnd ? monthEnd : today;
+  const [date, setDate] = useState(defaultDate);
+  const isDateOutside = date < monthStart || date > monthEnd;
   const [amountStr, setAmountStr] = useState("");
   const [notes, setNotes] = useState("");
   const [amountError, setAmountError] = useState("");
@@ -153,7 +161,7 @@ export function ExpenseForm({
   const [scanState, setScanState] = useState<ScanState>("idle");
 
   function reset() {
-    setDate(toLocalISODate());
+    setDate(defaultDate);
     setAmountStr("");
     setNotes("");
     setAmountError("");
@@ -291,7 +299,7 @@ export function ExpenseForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!validateAmount(amountStr)) return;
+    if (!validateAmount(amountStr) || isDateOutside) return;
 
     const amountCents = BigInt(Math.round(Number.parseFloat(amountStr) * 100));
 
@@ -363,7 +371,7 @@ export function ExpenseForm({
         });
         if (result.id < 0n) {
           toast.success("Expense saved", {
-            description: "You're offline — it'll sync once you're back on.",
+            description: "You're offline. It'll sync once you're back on.",
           });
         } else {
           toast.success("Expense added");
@@ -403,8 +411,16 @@ export function ExpenseForm({
               value={date}
               onChange={(e) => setDate(e.target.value)}
               required
+              min={monthStart}
+              max={monthEnd}
               className="input-focus h-10 font-mono text-sm"
             />
+            {isDateOutside && (
+              <p role="alert" className="text-sm text-destructive mt-1">
+                Choose a date in {getMonthName(month)}, or open that month's
+                budget instead.
+              </p>
+            )}
           </div>
 
           {/* Amount */}
@@ -465,7 +481,7 @@ export function ExpenseForm({
                         setSplitRows([]);
                         setSplitError("");
                       }}
-                      className="text-[12px] text-muted-foreground hover:text-foreground"
+                      className="text-xs text-muted-foreground hover:text-foreground"
                     >
                       Cancel split
                     </button>
@@ -553,7 +569,7 @@ export function ExpenseForm({
           <div>
             <FieldLabel htmlFor="expense-notes">
               Notes{" "}
-              <span className="text-muted-foreground/60 normal-case font-normal tracking-normal">
+              <span className="text-muted-foreground normal-case font-normal tracking-normal">
                 (optional)
               </span>
             </FieldLabel>
@@ -571,7 +587,7 @@ export function ExpenseForm({
           <div>
             <FieldLabel>
               Receipt{" "}
-              <span className="text-muted-foreground/60 normal-case font-normal tracking-normal">
+              <span className="text-muted-foreground normal-case font-normal tracking-normal">
                 (optional)
               </span>
             </FieldLabel>
@@ -591,7 +607,7 @@ export function ExpenseForm({
                     <p className="text-xs font-medium text-foreground">
                       Scanning receipt…
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Extracting amount with OCR
                     </p>
                   </div>
@@ -600,18 +616,18 @@ export function ExpenseForm({
                   type="button"
                   onClick={removeReceipt}
                   disabled={scanState === "scanning"}
-                  className="absolute top-2 right-2 h-6 px-2 rounded-full bg-card/90 border border-border shadow-subtle flex items-center justify-center text-[11px] font-medium text-foreground hover:bg-destructive/10 hover:border-destructive/40 transition-colors disabled:opacity-40"
+                  className="absolute top-2 right-2 h-6 px-2 rounded-full bg-card/90 border border-border shadow-subtle flex items-center justify-center text-xs font-medium text-foreground hover:bg-destructive/10 hover:border-destructive/40 transition-colors disabled:opacity-40"
                   aria-label="Remove receipt"
                 >
                   Remove
                 </button>
                 {receiptFile && scanState !== "scanning" && (
                   <div className="px-3 py-1.5 bg-muted/40 border-t border-border flex items-center gap-2">
-                    <p className="text-[12px] text-muted-foreground truncate flex-1 min-w-0">
+                    <p className="text-xs text-muted-foreground truncate flex-1 min-w-0">
                       {receiptFile.name}
                     </p>
                     {scanState === "done" && (
-                      <span className="text-[11px] text-primary font-medium shrink-0">
+                      <span className="text-xs text-primary font-medium shrink-0">
                         Scanned
                       </span>
                     )}
@@ -630,8 +646,8 @@ export function ExpenseForm({
                   <span className="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">
                     Click to attach a receipt photo
                   </span>
-                  <span className="text-[11px] text-muted-foreground/60">
-                    JPG, PNG, GIF or WEBP · max 5 MB
+                  <span className="text-xs text-muted-foreground">
+                    JPG, PNG, GIF or WEBP, max 5 MB
                   </span>
                 </button>
 
@@ -645,7 +661,7 @@ export function ExpenseForm({
                     <p className="text-xs font-semibold text-primary leading-tight">
                       Scan Receipt
                     </p>
-                    <p className="text-[11px] text-muted-foreground leading-tight">
+                    <p className="text-xs text-muted-foreground leading-tight">
                       Use camera to auto-fill amount
                     </p>
                   </div>
@@ -681,11 +697,11 @@ export function ExpenseForm({
             {isUploading && (
               <div className="mt-2 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px] text-muted-foreground flex items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground flex items-center gap-1.5">
                     <Spinner className="w-3 h-3" />
                     Processing receipt…
                   </span>
-                  <span className="text-[12px] font-mono text-muted-foreground">
+                  <span className="text-xs font-mono text-muted-foreground">
                     {uploadProgress}%
                   </span>
                 </div>

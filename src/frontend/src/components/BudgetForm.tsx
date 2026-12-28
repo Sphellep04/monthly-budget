@@ -11,20 +11,8 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useMemo, useState } from "react";
 import { useCategories } from "../hooks/useBudget";
+import { BUDGET_COLORS, suggestColor } from "../lib/categoryStyle";
 import { CATEGORIES } from "../types";
-
-const PRESET_COLORS = [
-  "#22c55e",
-  "#3b82f6",
-  "#f97316",
-  "#f59e0b",
-  "#ef4444",
-  "#06b6d4",
-  "#8b5cf6",
-  "#ec4899",
-  "#14b8a6",
-  "#64748b",
-];
 
 export interface BudgetFormValues {
   name: string;
@@ -38,6 +26,10 @@ interface BudgetFormProps {
   onSubmit: (values: BudgetFormValues) => Promise<void>;
   onCancel: () => void;
   isPending?: boolean;
+  /** The budget being edited; leave out to add a new one. */
+  initial?: BudgetFormValues;
+  /** The same month's other budgets, so names and colours stay distinct. */
+  others?: { name: string; color: string }[];
 }
 
 function FieldError({ id, message }: { id?: string; message: string }) {
@@ -55,7 +47,7 @@ function FieldLabel({
   return (
     <Label
       htmlFor={htmlFor}
-      className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+      className="text-xs font-bold text-muted-foreground mb-1.5 block"
     >
       {children}
     </Label>
@@ -66,12 +58,23 @@ export function BudgetForm({
   onSubmit,
   onCancel,
   isPending = false,
+  initial,
+  others = [],
 }: BudgetFormProps) {
-  const [name, setName] = useState("");
-  const [limitDollars, setLimitDollars] = useState("");
-  const [category, setCategory] = useState("");
-  const [color, setColor] = useState(PRESET_COLORS[0]);
-  const [rollover, setRollover] = useState(false);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [limitDollars, setLimitDollars] = useState(
+    initial ? (Number(initial.limitCents) / 100).toFixed(2) : "",
+  );
+  const [category, setCategory] = useState(initial?.category ?? "");
+  // Until one is picked by hand, the colour follows the category.
+  const [pickedColor, setPickedColor] = useState(initial?.color ?? null);
+  const color =
+    pickedColor ??
+    suggestColor(
+      category,
+      others.map((o) => o.color),
+    );
+  const [rollover, setRollover] = useState(initial?.rollover ?? false);
   const [errors, setErrors] = useState<
     Partial<Record<"name" | "limit" | "category", string>>
   >({});
@@ -85,6 +88,12 @@ export function BudgetForm({
   function validate() {
     const errs: typeof errors = {};
     if (!name.trim()) errs.name = "Budget name is required.";
+    else if (
+      others.some(
+        (o) => o.name.trim().toLowerCase() === name.trim().toLowerCase(),
+      )
+    )
+      errs.name = "This month already has a budget with that name.";
     const parsed = Number.parseFloat(limitDollars);
     if (!limitDollars || Number.isNaN(parsed) || parsed <= 0)
       errs.limit = "Enter a positive amount.";
@@ -192,36 +201,27 @@ export function BudgetForm({
 
       {/* Color */}
       <div>
-        <FieldLabel>Color</FieldLabel>
+        <FieldLabel>Colour</FieldLabel>
         <div
           className="flex flex-wrap gap-2.5 p-3 rounded-xl bg-muted/40 border border-border"
-          aria-label="Budget color"
+          aria-label="Budget colour"
         >
-          {PRESET_COLORS.map((c) => (
+          {BUDGET_COLORS.map((c) => (
             <button
               key={c}
               type="button"
-              aria-pressed={color === c}
-              onClick={() => setColor(c)}
+              aria-pressed={color.toUpperCase() === c}
+              onClick={() => setPickedColor(c)}
               disabled={isPending}
               className={`w-8 h-8 rounded-full transition-spring focus-visible-ring ${
-                color === c
+                color.toUpperCase() === c
                   ? "ring-2 ring-offset-2 ring-foreground/60 scale-110"
                   : "hover:scale-110 hover:ring-2 hover:ring-offset-1 hover:ring-foreground/30"
               }`}
               style={{ backgroundColor: c }}
-              aria-label={`Color ${c}`}
+              aria-label={`Colour ${BUDGET_COLORS.indexOf(c) + 1}`}
             />
           ))}
-        </div>
-        <div className="flex items-center gap-2 mt-2 px-1">
-          <div
-            className="w-3.5 h-3.5 rounded-full shrink-0 shadow-sm"
-            style={{ backgroundColor: color }}
-          />
-          <span className="text-[12px] text-muted-foreground font-mono">
-            {color}
-          </span>
         </div>
       </div>
 
@@ -275,8 +275,10 @@ export function BudgetForm({
               <Spinner className="w-4 h-4 mr-2" />
               Saving…
             </>
+          ) : initial ? (
+            "Save changes"
           ) : (
-            "Add Budget"
+            "Add budget"
           )}
         </Button>
       </div>

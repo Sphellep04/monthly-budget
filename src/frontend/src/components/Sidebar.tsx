@@ -13,13 +13,14 @@ interface NavItem {
 }
 
 const NAV_MAIN: NavItem[] = [
-  { label: "Dashboard", href: "/" },
+  { label: "Home", href: "/" },
   { label: "Budgets", href: "/budgets" },
+  { label: "Report", href: "/reports" },
   { label: "Income", href: "/income" },
-  { label: "Savings Goals", href: "/savings-goals" },
+  { label: "Savings goals", href: "/savings-goals" },
   { label: "Accounts", href: "/accounts" },
   { label: "Charts", href: "/charts" },
-  { label: "Annual Summary", href: "/annual-summary" },
+  { label: "Year in review", href: "/annual-summary" },
   { label: "Insights", href: "/insights" },
   { label: "Bills", href: "/bills" },
 ];
@@ -27,7 +28,6 @@ const NAV_MAIN: NavItem[] = [
 const NAV_TOOLS: NavItem[] = [
   { label: "Templates", href: "/templates" },
   { label: "Search", href: "/search" },
-  { label: "Reports", href: "/reports" },
   { label: "Notes", href: "/notes" },
   { label: "Receipts", href: "/receipts" },
 ];
@@ -49,7 +49,7 @@ function NavLink({
       onClick={onClick}
       style={{ animationDelay: `${delay}ms` }}
       className={cn(
-        "flex items-center px-3 py-2 rounded-xl text-[0.8125rem] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+        "flex items-center px-3 py-2 rounded-xl text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
         isActive
           ? "bg-primary text-primary-foreground shadow-sm"
           : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
@@ -75,7 +75,7 @@ function NavSection({
 }) {
   return (
     <div className="space-y-0.5">
-      <p className="px-3 mb-2 text-[11px] font-bold text-muted-foreground/40 uppercase tracking-[0.15em]">
+      <p className="px-3 mb-2 text-xs font-bold text-muted-foreground">
         {label}
       </p>
       {items.map((item, i) => {
@@ -123,7 +123,7 @@ export function SidebarInner({
       <div className="px-3 pb-4">
         <Button
           onClick={onQuickAddOpen}
-          className="w-full justify-center text-[0.8125rem] font-semibold rounded-xl h-10 shadow-elevated button-hover"
+          className="w-full justify-center text-sm font-semibold rounded-xl h-10 shadow-elevated button-hover"
         >
           Quick Add
         </Button>
@@ -155,7 +155,7 @@ export function SidebarInner({
           variant="ghost"
           size="sm"
           onClick={onSettingsOpen}
-          className="w-full justify-start text-[0.8125rem] text-muted-foreground/70 hover:text-foreground hover:bg-muted/60 rounded-xl h-9 px-3 font-medium"
+          className="w-full justify-start text-sm text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-xl h-9 px-3 font-medium"
         >
           Settings
         </Button>
@@ -163,7 +163,7 @@ export function SidebarInner({
           variant="ghost"
           size="sm"
           onClick={signOut}
-          className="w-full justify-start text-[0.8125rem] text-muted-foreground/70 hover:text-destructive hover:bg-destructive/8 rounded-xl h-9 px-3 font-medium"
+          className="w-full justify-start text-sm text-muted-foreground hover:text-destructive hover:bg-destructive/8 rounded-xl h-9 px-3 font-medium"
         >
           Sign out
         </Button>

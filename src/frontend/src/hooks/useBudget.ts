@@ -161,6 +161,48 @@ export function useCreateBudget() {
   });
 }
 
+/**
+ * A new name goes to that budget in every month: months are joined by name,
+ * so renaming only one would split its history and stop its recurring bills.
+ */
+export function useUpdateBudget() {
+  const queryClient = useQueryClient();
+  const { actor } = useActorOrMock();
+  return useMutation({
+    mutationFn: async ({
+      budget,
+      values,
+    }: {
+      budget: Budget;
+      values: Pick<
+        Budget,
+        "name" | "limitCents" | "category" | "color" | "rollover"
+      >;
+    }) => {
+      if (!actor) throw new Error("Actor not ready");
+      const key = (name: string) => name.trim().toLowerCase();
+      if (key(values.name) !== key(budget.name)) {
+        const all = await actor.listAllBudgets();
+        await actor.renameBudgets(
+          all.filter((b) => key(b.name) === key(budget.name)).map((b) => b.id),
+          values.name,
+        );
+      }
+      return actor.updateBudget(budget.id, {
+        name: values.name,
+        limitCents: values.limitCents,
+        category: values.category,
+        color: values.color,
+        rollover: values.rollover,
+        year: budget.year,
+        month: budget.month,
+      });
+    },
+    // Names, limits and colours are shown nearly everywhere.
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+}
+
 /** Copies the month before's budgets, skipping names that already exist. */
 export function useCopyPreviousBudgets() {
   const queryClient = useQueryClient();
@@ -392,6 +434,39 @@ export function useCreateSplitExpense() {
           queryKey: ["expenses", split.budgetId.toString()],
         });
       }
+      queryClient.invalidateQueries({ queryKey: ["monthly-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["monthly-trend"] });
+      queryClient.invalidateQueries({ queryKey: ["category-trend"] });
+      queryClient.invalidateQueries({ queryKey: ["daily-spending"] });
+      queryClient.invalidateQueries({ queryKey: ["category-breakdown"] });
+      queryClient.invalidateQueries({
+        queryKey: ["category-breakdown-range"],
+      });
+      queryClient.invalidateQueries({ queryKey: ["annual-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["expenses-in-range"] });
+      queryClient.invalidateQueries({ queryKey: ["receipt-gallery"] });
+    },
+  });
+}
+
+export function useUpdateExpense() {
+  const queryClient = useQueryClient();
+  const { actor } = useActorOrMock();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      input,
+    }: {
+      id: bigint;
+      input: Pick<Expense, "budgetId" | "date" | "amountCents" | "notes">;
+    }) => {
+      if (!actor) throw new Error("Actor not ready");
+      const updated = await actor.updateExpense(id, input);
+      if (!updated) throw new Error("Expense not found");
+      return updated;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["expenses"] });
       queryClient.invalidateQueries({ queryKey: ["monthly-summary"] });
       queryClient.invalidateQueries({ queryKey: ["monthly-trend"] });
       queryClient.invalidateQueries({ queryKey: ["category-trend"] });

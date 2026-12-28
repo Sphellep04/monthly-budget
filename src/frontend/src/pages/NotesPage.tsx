@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PageTitle } from "../components/Art";
 import { QueryErrorState } from "../components/QueryErrorState";
 import {
   useCreateNote,
@@ -29,7 +30,7 @@ import type { Note } from "../types";
 /* ─── Helpers ─── */
 function formatNoteDate(ts: bigint): string {
   const ms = Number(ts);
-  return new Date(ms).toLocaleString("en-US", {
+  return new Date(ms).toLocaleString("en-GB", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -43,12 +44,12 @@ function truncate(text: string, max: number): string {
 }
 
 const NOTE_PALETTE = [
-  "oklch(0.42 0.12 150)", // forest green
-  "oklch(0.58 0.14 35)", // terracotta
-  "oklch(0.55 0.22 300)", // violet
-  "oklch(0.62 0.20 82)", // warm yellow
-  "oklch(0.58 0.20 26)", // red-orange
-  "oklch(0.55 0.14 220)", // steel blue
+  "#12A15F",
+  "#E8562F",
+  "#7C4DEB",
+  "#D99A00",
+  "#D6409F",
+  "#2F6FDE",
 ];
 
 /** Stable per-note color derived from its id, so it doesn't shift on refresh. */
@@ -278,7 +279,7 @@ function NoteCard({
 
         {/* Footer */}
         <div className="pt-1 border-t border-border">
-          <span className="text-[11px] text-muted-foreground/70 truncate">
+          <span className="text-xs text-muted-foreground truncate">
             Updated {formatNoteDate(note.updatedAt)}
           </span>
         </div>
@@ -329,18 +330,11 @@ export function NotesPage() {
       >
         {/* ── Page Header ── */}
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <span className="text-xs font-semibold text-primary uppercase tracking-wider">
-              Notes
-            </span>
-            <h1 className="font-display text-3xl font-bold text-foreground leading-tight mt-1">
-              My Notes
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1.5 max-w-md leading-relaxed">
-              Jot down financial goals, monthly reflections, or anything on your
-              mind.
-            </p>
-          </div>
+          <PageTitle
+            title="Notes"
+            sub="Goals, reminders and reflections"
+            art="note"
+          />
           <Button onClick={openCreate} className="shrink-0 mt-1">
             New Note
           </Button>

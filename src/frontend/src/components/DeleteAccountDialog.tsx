@@ -45,8 +45,8 @@ export function DeleteAccountDialog({ open, onOpenChange, onConfirm }: Props) {
           </AlertDialogTitle>
           <AlertDialogDescription className="text-muted-foreground text-sm leading-relaxed">
             This permanently deletes your account and every budget, expense,
-            income, goal, and receipt tied to it. This cannot be undone — export
-            a backup first if you want to keep a copy.
+            income, goal, and receipt tied to it. This cannot be undone, so
+            export a backup first if you want to keep a copy.
           </AlertDialogDescription>
         </AlertDialogHeader>
 

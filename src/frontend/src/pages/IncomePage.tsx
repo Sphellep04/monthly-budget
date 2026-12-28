@@ -12,11 +12,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PageTitle } from "../components/Art";
 import { DeleteConfirmDialog } from "../components/DeleteConfirmDialog";
 import { MonthSelector } from "../components/MonthSelector";
 import { QueryErrorState } from "../components/QueryErrorState";
 import { RecurringIncomeForm } from "../components/RecurringIncomeForm";
 import { RecurringIncomeList } from "../components/RecurringIncomeList";
+import { RowActions } from "../components/RowActions";
 import {
   useCreateIncome,
   useDeleteIncome,
@@ -109,7 +111,7 @@ function IncomeForm({ editing, open, onOpenChange }: IncomeFormProps) {
           <div>
             <Label
               htmlFor="income-source"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Source
             </Label>
@@ -126,7 +128,7 @@ function IncomeForm({ editing, open, onOpenChange }: IncomeFormProps) {
           <div>
             <Label
               htmlFor="income-amount"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Amount
             </Label>
@@ -153,7 +155,7 @@ function IncomeForm({ editing, open, onOpenChange }: IncomeFormProps) {
           <div>
             <Label
               htmlFor="income-date"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Date
             </Label>
@@ -170,10 +172,10 @@ function IncomeForm({ editing, open, onOpenChange }: IncomeFormProps) {
           <div>
             <Label
               htmlFor="income-notes"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Notes{" "}
-              <span className="text-muted-foreground/60 normal-case font-normal tracking-normal">
+              <span className="text-muted-foreground normal-case font-normal tracking-normal">
                 (optional)
               </span>
             </Label>
@@ -234,32 +236,17 @@ function IncomeRow({
             month: "short",
             year: "numeric",
           })}
-          {income.notes ? ` · ${income.notes}` : ""}
+          {income.notes ? `, ${income.notes}` : ""}
         </p>
       </div>
       <span className="font-bold text-sm font-display tabular-nums text-emerald-600 dark:text-emerald-400 flex-shrink-0">
         +{formatCents(income.amountCents)}
       </span>
-      <div className="flex items-center gap-1 flex-shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 px-2 text-xs rounded-lg"
-          onClick={() => onEdit(income)}
-          aria-label="Edit income"
-        >
-          Edit
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 px-2 text-xs rounded-lg hover:text-destructive"
-          onClick={() => onDelete(income)}
-          aria-label="Delete income"
-        >
-          Delete
-        </Button>
-      </div>
+      <RowActions
+        name={income.source}
+        onEdit={() => onEdit(income)}
+        onDelete={() => onDelete(income)}
+      />
     </div>
   );
 }
@@ -304,14 +291,11 @@ export function IncomePage() {
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-3xl mx-auto">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display font-bold text-2xl text-foreground tracking-tight">
-            Income
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Track salary and other income sources for the month
-          </p>
-        </div>
+        <PageTitle
+          title="Income"
+          sub="Salary and other money coming in"
+          art="coins"
+        />
         <div className="flex items-center gap-2 flex-wrap">
           <MonthSelector
             year={year}
@@ -334,7 +318,7 @@ export function IncomePage() {
       </div>
 
       <div className="bg-card border border-border rounded-2xl p-5 shadow-subtle">
-        <p className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground/60 mb-1">
+        <p className="text-xs font-bold text-muted-foreground mb-1">
           Total Income
         </p>
         <p className="font-display text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
@@ -350,7 +334,7 @@ export function IncomePage() {
             </h2>
             <Badge
               variant="outline"
-              className="text-[11px] px-2 py-0 bg-secondary/8 text-secondary border-secondary/20"
+              className="text-xs px-2 py-0 bg-primary/8 text-primary border-primary/20"
             >
               Auto-monthly
             </Badge>
@@ -424,6 +408,8 @@ export function IncomePage() {
       )}
 
       <IncomeForm
+        // A new key per opening, so the form starts from the entry being edited.
+        key={`${editing?.id ?? "new"}-${formOpen}`}
         editing={editing}
         open={formOpen}
         onOpenChange={(v) => {

@@ -34,6 +34,7 @@ import {
   useLearnCategoryRule,
 } from "../hooks/useBudget";
 import { extractKeyword, suggestCategory } from "../lib/autoCategorize";
+import { suggestColor } from "../lib/categoryStyle";
 import { toLocalISODate } from "../lib/localDate";
 import { parseTransactionText } from "../lib/transactionParser";
 import { CATEGORIES, UNPLANNED_CATEGORY } from "../types";
@@ -42,17 +43,6 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
-
-const PRESET_COLORS = [
-  "#22c55e",
-  "#3b82f6",
-  "#f97316",
-  "#f59e0b",
-  "#ef4444",
-  "#06b6d4",
-  "#8b5cf6",
-  "#ec4899",
-];
 
 function todayIso(): string {
   return toLocalISODate();
@@ -204,7 +194,10 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
         const created = await createBudget.mutateAsync({
           name: category,
           limitCents,
-          color: PRESET_COLORS[monthBudgets.length % PRESET_COLORS.length],
+          color: suggestColor(
+            category,
+            monthBudgets.map((b) => b.color),
+          ),
           category,
           year: BigInt(targetYear),
           month: BigInt(targetMonth),
@@ -226,7 +219,7 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
       }
 
       toast.success("Expense added", {
-        description: `${category} · N$${amountStr}`,
+        description: `${category}: N$${amountStr}`,
       });
       handleClose(false);
     } catch {
@@ -295,7 +288,7 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
                     choose a file
                   </button>
                 </p>
-                <p className="text-[12px] text-muted-foreground/70 max-w-xs">
+                <p className="text-xs text-muted-foreground max-w-xs">
                   Read on this device only - the image itself is never saved or
                   uploaded, only the extracted text.
                 </p>
@@ -316,7 +309,7 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
         )}
 
         <div className="space-y-3 pt-1 border-t border-border/60">
-          <p className="text-[12px] font-bold text-muted-foreground/60 uppercase tracking-[0.14em] pt-3">
+          <p className="text-xs font-bold text-muted-foreground pt-3">
             {hasParsedSomething ? "Review before saving" : "Expense details"}
           </p>
           <div className="grid grid-cols-2 gap-3">
@@ -372,7 +365,7 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
                 <button
                   type="button"
                   onClick={() => setCategory(UNPLANNED_CATEGORY)}
-                  className="text-[12px] text-primary hover:underline -m-2 p-2"
+                  className="text-xs text-primary hover:underline -m-2 p-2"
                 >
                   Not sure? Log as unplanned
                 </button>

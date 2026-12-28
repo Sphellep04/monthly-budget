@@ -2135,6 +2135,16 @@ export function createSupabaseBackend(userId: string): Backend {
       return data ? mapBudget(data as BudgetRow) : null;
     },
 
+    async renameBudgets(ids, name) {
+      if (ids.length === 0) return;
+      const { error } = await supabase
+        .from("budgets")
+        .update({ name })
+        .eq("owner", userId)
+        .in("id", ids.map(String));
+      if (error) throw new Error(error.message);
+    },
+
     async updateBudgetTemplate(id, input: BudgetTemplateInput) {
       const { data: templateRow, error: templateError } = await supabase
         .from("budget_templates")
@@ -2183,7 +2193,11 @@ export function createSupabaseBackend(userId: string): Backend {
           date: input.date,
           amount_cents: input.amountCents.toString(),
           notes: input.notes ?? null,
-          receipt_url: input.receiptUrl ?? null,
+          // Left alone unless given: what the app holds is a temporary link to
+          // the photo, not the path stored here.
+          ...(input.receiptUrl !== undefined && {
+            receipt_url: input.receiptUrl,
+          }),
         })
         .eq("owner", userId)
         .eq("id", id)

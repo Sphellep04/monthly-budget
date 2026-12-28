@@ -16,6 +16,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { PageTitle } from "../components/Art";
 import { MonthSelector } from "../components/MonthSelector";
 import { QueryErrorState } from "../components/QueryErrorState";
 import {
@@ -25,28 +26,19 @@ import {
   useDailySpending,
   useMonthlyTrend,
 } from "../hooks/useBudget";
-import { formatCents, getMonthName } from "../types";
-
-/* ─── Design-system chart palette ─── */
-const CHART_PALETTE = [
-  "oklch(0.42 0.12 150)", // primary forest green
-  "oklch(0.58 0.14 35)", // secondary terracotta
-  "oklch(0.6 0.18 142)", // success green
-  "oklch(0.62 0.20 82)", // warm yellow
-  "oklch(0.55 0.22 300)", // violet
-  "oklch(0.58 0.20 26)", // red-orange
-];
+import { CATEGORY_COLORS } from "../lib/categoryStyle";
+import { formatCents, formatMoney, getMonthName } from "../types";
 
 /* ─── Helpers ─── */
 function formatMonthLabel(year: bigint, month: bigint) {
-  return new Date(Number(year), Number(month) - 1, 1).toLocaleString("en-US", {
+  return new Date(Number(year), Number(month) - 1, 1).toLocaleString("en-GB", {
     month: "short",
     year: "2-digit",
   });
 }
 
 function formatCurrency(v: number) {
-  return `N$${v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  return formatMoney(Math.round(v) * 100);
 }
 
 /* ─── Custom Tooltip ─── */
@@ -81,7 +73,7 @@ function CustomTooltip({
       style={{ minWidth: 140 }}
     >
       {displayLabel && (
-        <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wider">
+        <p className="text-xs font-semibold text-muted-foreground mb-2">
           {displayLabel}
         </p>
       )}
@@ -258,16 +250,8 @@ function SpendingTrendChart() {
       >
         <defs>
           <linearGradient id="lineGradient" x1="0" y1="0" x2="1" y2="0">
-            <stop
-              offset="0%"
-              stopColor="oklch(0.42 0.12 150)"
-              stopOpacity={0.9}
-            />
-            <stop
-              offset="100%"
-              stopColor="oklch(0.72 0.16 200)"
-              stopOpacity={0.9}
-            />
+            <stop offset="0%" stopColor="#2F6FDE" stopOpacity={0.9} />
+            <stop offset="100%" stopColor="#0FA3B5" stopOpacity={0.9} />
           </linearGradient>
         </defs>
         <CartesianGrid
@@ -308,7 +292,7 @@ function SpendingTrendChart() {
           dot={<CustomLineDot />}
           activeDot={{
             r: 6,
-            fill: "oklch(0.42 0.12 150)",
+            fill: "#2F6FDE",
             stroke: "oklch(var(--card))",
             strokeWidth: 2,
           }}
@@ -321,10 +305,10 @@ function SpendingTrendChart() {
 /* ─── Per-Budget 6-Month Trend Chart ─── */
 function CategoryBreakdownChart({
   budgetId,
-  colorIndex,
+  color,
 }: {
   budgetId: bigint;
-  colorIndex: number;
+  color: string;
 }) {
   const {
     data: trend,
@@ -332,7 +316,6 @@ function CategoryBreakdownChart({
     isError,
     refetch,
   } = useCategoryTrend(budgetId, 6);
-  const color = CHART_PALETTE[colorIndex % CHART_PALETTE.length];
 
   if (isError) {
     return <QueryErrorState onRetry={refetch} />;
@@ -442,10 +425,10 @@ function MonthlyPieChart({ year, month }: { year: number; month: number }) {
 
   const chartData = (breakdown ?? [])
     .filter((p) => Number(p.amountCents) > 0)
-    .map((p, i) => ({
+    .map((p) => ({
       name: p.name,
       value: Number(p.amountCents) / 100,
-      color: p.color || CHART_PALETTE[i % CHART_PALETTE.length],
+      color: p.color || CATEGORY_COLORS.Other,
     }));
 
   if (chartData.length === 0) {
@@ -491,9 +474,7 @@ function MonthlyPieChart({ year, month }: { year: number; month: number }) {
         </ResponsiveContainer>
         {/* Center label */}
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-[11px] text-muted-foreground uppercase tracking-wider">
-            Total
-          </span>
+          <span className="text-xs text-muted-foreground">Total</span>
           <span className="font-display text-base font-bold text-foreground leading-tight">
             {formatCents(Math.round(total * 100))}
           </span>
@@ -512,7 +493,7 @@ function MonthlyPieChart({ year, month }: { year: number; month: number }) {
             <span className="text-xs font-semibold text-foreground tabular-nums shrink-0">
               {formatCents(Math.round(entry.value * 100))}
             </span>
-            <span className="text-[12px] text-muted-foreground tabular-nums shrink-0 w-10 text-right">
+            <span className="text-xs text-muted-foreground tabular-nums shrink-0 w-10 text-right">
               {total > 0
                 ? `${((entry.value / total) * 100).toFixed(0)}%`
                 : "0%"}
@@ -564,7 +545,7 @@ function BudgetVsActualChart({ year, month }: { year: number; month: number }) {
     Spent:
       breakdownMap.get(bs.budget.id.toString()) ??
       Number(bs.totalSpentCents) / 100,
-    color: bs.budget.color || CHART_PALETTE[0],
+    color: bs.budget.color || CATEGORY_COLORS.Other,
   }));
 
   if (chartData.length === 0) {
@@ -695,16 +676,8 @@ function DailySpendingChart({ year, month }: { year: number; month: number }) {
       >
         <defs>
           <linearGradient id="dailyGradient" x1="0" y1="0" x2="1" y2="0">
-            <stop
-              offset="0%"
-              stopColor="oklch(0.6 0.18 142)"
-              stopOpacity={0.9}
-            />
-            <stop
-              offset="100%"
-              stopColor="oklch(0.42 0.12 150)"
-              stopOpacity={0.9}
-            />
+            <stop offset="0%" stopColor="#7C4DEB" stopOpacity={0.9} />
+            <stop offset="100%" stopColor="#2F6FDE" stopOpacity={0.9} />
           </linearGradient>
         </defs>
         <CartesianGrid
@@ -751,7 +724,7 @@ function DailySpendingChart({ year, month }: { year: number; month: number }) {
           dot={false}
           activeDot={{
             r: 5,
-            fill: "oklch(0.6 0.18 142)",
+            fill: "#7C4DEB",
             stroke: "oklch(var(--card))",
             strokeWidth: 2,
           }}
@@ -781,18 +754,11 @@ export function ChartsPage() {
     >
       {/* ── Page Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold text-primary uppercase tracking-wider mb-1">
-            Analytics
-          </p>
-          <h1 className="font-display text-3xl font-bold text-foreground leading-tight">
-            Spending Charts
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1.5 max-w-md leading-relaxed">
-            Track your financial patterns - monthly totals, per-budget
-            breakdowns, daily trends, and more.
-          </p>
-        </div>
+        <PageTitle
+          title="Charts"
+          sub="Trends, budgets and daily spending"
+          art="idea"
+        />
         <div className="shrink-0 mt-1">
           <MonthSelector
             year={selectedYear}
@@ -826,8 +792,7 @@ export function ChartsPage() {
           <span
             className="inline-block w-8 h-[2.5px] rounded-full"
             style={{
-              background:
-                "linear-gradient(90deg, oklch(0.42 0.12 150), oklch(0.72 0.16 200))",
+              background: "linear-gradient(90deg, #2F6FDE, #0FA3B5)",
             }}
           />
           <span className="text-xs text-muted-foreground">
@@ -898,13 +863,13 @@ export function ChartsPage() {
                   <h3 className="font-display text-sm font-semibold text-foreground truncate min-w-0">
                     {bs.budget.name}
                   </h3>
-                  <span className="text-[12px] font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-full ml-auto shrink-0 capitalize">
+                  <span className="text-xs font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-full ml-auto shrink-0 capitalize">
                     {bs.budget.category}
                   </span>
                 </div>
                 <CategoryBreakdownChart
                   budgetId={bs.budget.id}
-                  colorIndex={i}
+                  color={bs.budget.color}
                 />
               </motion.div>
             ))}
@@ -962,8 +927,7 @@ export function ChartsPage() {
           <span
             className="inline-block w-8 h-[2.5px] rounded-full"
             style={{
-              background:
-                "linear-gradient(90deg, oklch(0.6 0.18 142), oklch(0.42 0.12 150))",
+              background: "linear-gradient(90deg, #7C4DEB, #2F6FDE)",
             }}
           />
           <span className="text-xs text-muted-foreground">Daily spend</span>

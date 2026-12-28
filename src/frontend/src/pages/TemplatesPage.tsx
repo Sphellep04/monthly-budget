@@ -14,6 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PageTitle } from "../components/Art";
 import { DeleteConfirmDialog } from "../components/DeleteConfirmDialog";
 import { QueryErrorState } from "../components/QueryErrorState";
 import { useBudgets, useMonthlySummary } from "../hooks/useBudget";
@@ -34,7 +35,7 @@ function templateTotalCents(tpl: BudgetTemplate): number {
 }
 
 function formatDate(ts: bigint): string {
-  return new Date(Number(ts)).toLocaleDateString("en-US", {
+  return new Date(Number(ts)).toLocaleDateString("en-GB", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -97,7 +98,7 @@ function SaveBudgetDialog({
             Save Current Budget as Template
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            {getMonthName(month)} {year} · {budgets.length} categories
+            {getMonthName(month)} {year}, {budgets.length} categories
           </DialogDescription>
         </DialogHeader>
 
@@ -119,7 +120,7 @@ function SaveBudgetDialog({
 
           {/* Category preview */}
           <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+            <p className="text-xs font-semibold text-muted-foreground mb-2">
               Categories to save
             </p>
             {isLoading ? (
@@ -347,7 +348,7 @@ function TemplateCard({
       {/* Header stripe */}
       <div className="flex items-start justify-between gap-2 px-4 pt-4 pb-3">
         <div className="min-w-0 flex-1">
-          <h3 className="font-display font-semibold text-[0.9375rem] text-foreground truncate leading-tight">
+          <h3 className="font-display font-semibold text-sm text-foreground truncate leading-tight">
             {template.name}
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
@@ -374,7 +375,7 @@ function TemplateCard({
                 className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                 style={{ background: cat.color }}
               />
-              <span className="truncate text-[0.8125rem]">{cat.name}</span>
+              <span className="truncate text-sm">{cat.name}</span>
             </li>
           ))}
           {extra > 0 && (
@@ -464,16 +465,13 @@ export function TemplatesPage() {
   return (
     <div>
       {/* Page header */}
-      <div className="bg-card border-b border-border/60 px-6 py-5">
+      <div className="px-4 md:px-6 pt-6 pb-1">
         <div className="max-w-5xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h1 className="font-display text-xl font-bold text-foreground tracking-tight">
-              Budget Templates
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Save your budget setup and reuse it in future months.
-            </p>
-          </div>
+          <PageTitle
+            title="Budget templates"
+            sub="Save a budget setup and reuse it"
+            art="box3"
+          />
           <Button
             onClick={() => setSaveOpen(true)}
             className="self-start sm:self-auto"
@@ -531,6 +529,7 @@ export function TemplatesPage() {
       />
 
       <RenameDialog
+        key={renameTarget?.id ?? "none"}
         template={renameTarget}
         onClose={() => setRenameTarget(null)}
       />

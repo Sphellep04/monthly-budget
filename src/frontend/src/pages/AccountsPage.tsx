@@ -17,8 +17,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { PageTitle } from "../components/Art";
 import { DeleteConfirmDialog } from "../components/DeleteConfirmDialog";
 import { QueryErrorState } from "../components/QueryErrorState";
+import { RowActions } from "../components/RowActions";
 import {
   useAccounts,
   useCreateAccount,
@@ -35,6 +37,7 @@ import type { Account, AccountType } from "../types";
 import {
   ACCOUNT_TYPE_LABELS,
   formatCents,
+  formatMoney,
   isLiabilityAccountType,
 } from "../types";
 
@@ -167,7 +170,7 @@ function AccountDialog({
           <div>
             <Label
               htmlFor="account-name"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               Account Name
             </Label>
@@ -182,7 +185,7 @@ function AccountDialog({
           </div>
 
           <div>
-            <Label className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block">
+            <Label className="text-xs font-bold text-muted-foreground mb-1.5 block">
               Type
             </Label>
             <Select
@@ -205,7 +208,7 @@ function AccountDialog({
           <div>
             <Label
               htmlFor="account-balance"
-              className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+              className="text-xs font-bold text-muted-foreground mb-1.5 block"
             >
               {isLiabilityAccountType(type) ? "Amount Owed" : "Balance"}
             </Label>
@@ -237,10 +240,10 @@ function AccountDialog({
               <div className="flex-1">
                 <Label
                   htmlFor="account-rate"
-                  className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+                  className="text-xs font-bold text-muted-foreground mb-1.5 block"
                 >
                   Interest Rate{" "}
-                  <span className="text-muted-foreground/60 normal-case font-normal tracking-normal">
+                  <span className="text-muted-foreground normal-case font-normal tracking-normal">
                     (optional)
                   </span>
                 </Label>
@@ -263,10 +266,10 @@ function AccountDialog({
               <div className="flex-1">
                 <Label
                   htmlFor="account-min-payment"
-                  className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+                  className="text-xs font-bold text-muted-foreground mb-1.5 block"
                 >
                   Min Payment{" "}
-                  <span className="text-muted-foreground/60 normal-case font-normal tracking-normal">
+                  <span className="text-muted-foreground normal-case font-normal tracking-normal">
                     (optional)
                   </span>
                 </Label>
@@ -341,7 +344,7 @@ function AccountRow({
         <p className="text-xs text-muted-foreground mt-1">
           {ACCOUNT_TYPE_LABELS[account.type]}
           {isLiability && account.interestRateBps != null && (
-            <span> · {(account.interestRateBps / 100).toFixed(2)}% APR</span>
+            <span>, {(account.interestRateBps / 100).toFixed(2)}% APR</span>
           )}
         </p>
       </div>
@@ -355,29 +358,16 @@ function AccountRow({
           {isLiability ? "-" : ""}
           {formatCents(account.balanceCents)}
         </p>
-        <p className="text-[11px] text-muted-foreground uppercase tracking-wide">
+        <p className="text-xs text-muted-foreground">
           {isLiability ? "owed" : "balance"}
         </p>
       </div>
 
-      <div className="flex items-center gap-1 flex-shrink-0">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 px-2.5 text-xs opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-smooth text-muted-foreground hover:text-primary"
-          onClick={() => onEdit(account)}
-        >
-          Edit
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 px-2.5 text-xs opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-smooth text-muted-foreground hover:text-destructive"
-          onClick={() => onDelete(account)}
-        >
-          Delete
-        </Button>
-      </div>
+      <RowActions
+        name={account.name}
+        onEdit={() => onEdit(account)}
+        onDelete={() => onDelete(account)}
+      />
     </div>
   );
 }
@@ -484,7 +474,7 @@ function DebtPayoffPlan({ accounts }: { accounts: Account[] }) {
       <div className="max-w-[200px]">
         <Label
           htmlFor="debt-extra"
-          className="text-[12px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5 block"
+          className="text-xs font-bold text-muted-foreground mb-1.5 block"
         >
           Extra monthly payment
         </Label>
@@ -523,14 +513,14 @@ function DebtPayoffPlan({ accounts }: { accounts: Account[] }) {
                   {i + 1}. {nameById.get(id)}
                 </span>
                 <span className="font-mono text-xs text-muted-foreground">
-                  {entry ? formatDuration(entry.monthsToPayoff) : "—"}
+                  {entry ? formatDuration(entry.monthsToPayoff) : "-"}
                 </span>
               </div>
             );
           })}
           <p className="text-xs text-muted-foreground pt-1">
             Debt-free in {formatDuration(plan.totalMonths)} at this pace
-            (estimate — assumes fixed rates and payments).
+            (estimate, assuming fixed rates and payments).
           </p>
         </div>
       )}
@@ -571,14 +561,11 @@ export function AccountsPage() {
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-3xl mx-auto page-enter">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display font-bold text-2xl text-foreground tracking-tight">
-            Accounts
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Track balances across accounts and see your net worth.
-          </p>
-        </div>
+        <PageTitle
+          title="Accounts"
+          sub="Your balances and net worth"
+          art="wallet"
+        />
         <Button
           className="h-9 rounded-xl text-xs shadow-elevated"
           onClick={() => setDialogAccount("new")}
@@ -589,33 +576,33 @@ export function AccountsPage() {
 
       {!isLoading && !isError && accounts.length > 0 && (
         <div className="grid grid-cols-3 gap-px bg-border rounded-2xl overflow-hidden shadow-inner-subtle">
-          <div className="bg-card px-4 py-4 text-center">
-            <p className="text-[11px] text-muted-foreground uppercase tracking-widest font-semibold mb-1.5">
+          <div className="bg-card px-2 py-4 text-center min-w-0">
+            <p className="text-xs text-muted-foreground font-semibold mb-1.5">
               Assets
             </p>
-            <p className="font-mono text-xl font-bold tabular-nums text-primary">
-              {formatCents(assetsCents)}
+            <p className="font-mono text-lg md:text-xl font-bold tabular-nums text-primary">
+              {formatMoney(assetsCents)}
             </p>
           </div>
-          <div className="bg-card px-4 py-4 text-center">
-            <p className="text-[11px] text-muted-foreground uppercase tracking-widest font-semibold mb-1.5">
+          <div className="bg-card px-2 py-4 text-center min-w-0">
+            <p className="text-xs text-muted-foreground font-semibold mb-1.5">
               Liabilities
             </p>
-            <p className="font-mono text-xl font-bold tabular-nums text-destructive">
-              {formatCents(liabilitiesCents)}
+            <p className="font-mono text-lg md:text-xl font-bold tabular-nums text-destructive">
+              {formatMoney(liabilitiesCents)}
             </p>
           </div>
-          <div className="bg-card px-4 py-4 text-center">
-            <p className="text-[11px] text-muted-foreground uppercase tracking-widest font-semibold mb-1.5">
+          <div className="bg-card px-2 py-4 text-center min-w-0">
+            <p className="text-xs text-muted-foreground font-semibold mb-1.5">
               Net Worth
             </p>
             <p
-              className={`font-mono text-xl font-bold tabular-nums ${
+              className={`font-mono text-lg md:text-xl font-bold tabular-nums ${
                 netWorthCents < 0n ? "text-destructive" : "text-foreground"
               }`}
             >
               {netWorthCents < 0n ? "-" : ""}
-              {formatCents(netWorthCents < 0n ? -netWorthCents : netWorthCents)}
+              {formatMoney(netWorthCents < 0n ? -netWorthCents : netWorthCents)}
             </p>
           </div>
         </div>
@@ -660,6 +647,12 @@ export function AccountsPage() {
       )}
 
       <AccountDialog
+        // A new key per opening, so the form starts from the account being edited.
+        key={
+          dialogAccount && dialogAccount !== "new"
+            ? dialogAccount.id.toString()
+            : String(dialogAccount)
+        }
         account={dialogAccount === "new" ? null : dialogAccount}
         open={dialogAccount !== null}
         onOpenChange={(v) => !v && setDialogAccount(null)}
