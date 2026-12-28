@@ -198,10 +198,17 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
       floorStr && Number.isFinite(floor) && floor > 0
         ? BigInt(Math.round(floor * 100))
         : 0n;
-    await updateSettings.mutateAsync({
-      alertThresholdPercent: threshold,
-      savingsFloorCents,
-    });
+    try {
+      await updateSettings.mutateAsync({
+        alertThresholdPercent: threshold,
+        savingsFloorCents,
+      });
+    } catch {
+      toast.error("Couldn't save your settings", {
+        description: "Check your connection and try again.",
+      });
+      return;
+    }
     toast.success("Settings saved", {
       description: `Alert threshold set to ${threshold}%.`,
     });

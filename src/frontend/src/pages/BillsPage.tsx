@@ -1,4 +1,4 @@
-﻿import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,6 +23,7 @@ import {
   useRecurringTemplatesForBudgets,
   useUpdateBillPayment,
 } from "../hooks/useBudget";
+import { downloadCsv } from "../lib/csvExport";
 import { toLocalISODate } from "../lib/localDate";
 import { recurringAppliesInMonth } from "../lib/recurring";
 import type { BillPayment, BillStatus, RecurringTemplate } from "../types";
@@ -92,43 +93,34 @@ const STATUS_CONFIG: Record<BillStatus, { label: string; badgeClass: string }> =
 // ─── CSV Export ───────────────────────────────────────────────────────────────
 
 function exportBillsCSV(bills: BillItem[], year: number, month: number) {
-  const rows = [
-    [
-      "Name",
-      "Category",
-      "Amount (N$)",
-      "Due Day",
-      "Status",
-      "Paid Date",
-      "Paid Amount (N$)",
-    ],
-    ...bills.map((b) => {
-      const paidDate = b.payment?.paidDate
-        ? new Date(Number(b.payment.paidDate)).toLocaleDateString("en-ZA")
-        : "";
-      const paidAmt =
-        b.payment?.paidAmountCents != null
-          ? (Number(b.payment.paidAmountCents) / 100).toFixed(2)
-          : "";
-      return [
-        b.template.name,
-        b.budgetCategory,
-        (Number(b.template.amountCents) / 100).toFixed(2),
-        String(Number(b.template.dayOfMonth)),
-        STATUS_CONFIG[b.status].label,
-        paidDate,
-        paidAmt,
-      ];
-    }),
+  const header = [
+    "Name",
+    "Category",
+    "Amount (N$)",
+    "Due Day",
+    "Status",
+    "Paid Date",
+    "Paid Amount (N$)",
   ];
-  const csv = rows.map((r) => r.map((c) => `"${c}"`).join(",")).join("\n");
-  const blob = new Blob([csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `bills-${getMonthName(month)}-${year}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const rows = bills.map((b) => {
+    const paidDate = b.payment?.paidDate
+      ? new Date(Number(b.payment.paidDate)).toLocaleDateString("en-ZA")
+      : "";
+    const paidAmt =
+      b.payment?.paidAmountCents != null
+        ? (Number(b.payment.paidAmountCents) / 100).toFixed(2)
+        : "";
+    return [
+      b.template.name,
+      b.budgetCategory,
+      (Number(b.template.amountCents) / 100).toFixed(2),
+      String(Number(b.template.dayOfMonth)),
+      STATUS_CONFIG[b.status].label,
+      paidDate,
+      paidAmt,
+    ];
+  });
+  downloadCsv(`bills-${getMonthName(month)}-${year}.csv`, header, rows);
 }
 
 // ─── Mark as Paid Dialog ──────────────────────────────────────────────────────

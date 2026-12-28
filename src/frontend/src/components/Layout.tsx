@@ -1,4 +1,4 @@
-﻿import { Outlet } from "@tanstack/react-router";
+import { Outlet } from "@tanstack/react-router";
 import { MobileTabBar } from "./MobileTabBar";
 import { PageErrorBoundary } from "./PageErrorBoundary";
 import { Sidebar } from "./Sidebar";

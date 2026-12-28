@@ -49,7 +49,7 @@ export function useNotifications() {
   const { data: summary } = useMonthlySummary(year, month);
   const { data: bills = [] } = useUpcomingBills(7);
   const current = useCategoryBreakdown(year, month);
-  const prev = useCategoryBreakdown(prevY, prevM);
+  const prev = useCategoryBreakdown(prevY, prevM, now.getDate());
 
   const [dismissed, setDismissed] = useState<Set<string>>(readDismissed);
 
@@ -62,7 +62,11 @@ export function useNotifications() {
     budgetSummaries: summary?.budgets ?? [],
     alertThreshold: settings?.alertThresholdPercent ?? 80,
     bills,
-    topInsight,
+    // Dated, so dismissing this month's doesn't hide every later one.
+    topInsight: topInsight && {
+      ...topInsight,
+      id: `${topInsight.id}-${year}-${month}`,
+    },
   });
 
   const notifications = all.filter((n) => !dismissed.has(n.id));

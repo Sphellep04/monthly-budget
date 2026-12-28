@@ -1,4 +1,4 @@
-﻿import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { motion } from "motion/react";
@@ -316,12 +316,16 @@ function MonthTable({
               </span>
               <span
                 className={`text-sm tabular-nums ${
-                  row.remainingCents < 0
+                  row.isOverBudget
                     ? "text-destructive"
                     : "text-muted-foreground"
                 }`}
               >
-                {isFuture ? "-" : formatCents(Math.abs(row.remainingCents))}
+                {isFuture || row.totalBudgetCents === 0
+                  ? "-"
+                  : row.isOverBudget
+                    ? `${formatCents(-row.remainingCents)} over`
+                    : formatCents(row.remainingCents)}
               </span>
               <div className="flex justify-end">
                 {isFuture ? (
@@ -334,6 +338,13 @@ function MonthTable({
                 ) : row.isOverBudget ? (
                   <Badge className="text-xs font-semibold bg-destructive/15 text-destructive border-destructive/20 hover:bg-destructive/20">
                     Over Budget
+                  </Badge>
+                ) : row.totalBudgetCents === 0 ? (
+                  <Badge
+                    variant="outline"
+                    className="text-xs font-medium text-muted-foreground border-border/50"
+                  >
+                    No Limits
                   </Badge>
                 ) : (
                   <Badge className="text-xs font-semibold bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/15 dark:text-emerald-400">

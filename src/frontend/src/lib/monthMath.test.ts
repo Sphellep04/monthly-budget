@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shiftMonth } from "./monthMath";
+import { dayReached, shiftMonth } from "./monthMath";
 
 describe("shiftMonth", () => {
   it("shifts forward within the same year", () => {
@@ -21,5 +21,13 @@ describe("shiftMonth", () => {
 
   it("returns the same month for a zero shift", () => {
     expect(shiftMonth(2026, 6, 0)).toEqual({ year: 2026, month: 6 });
+  });
+});
+
+describe("dayReached", () => {
+  it("is today's day only while the month is running", () => {
+    const today = new Date(2027, 0, 9);
+    expect(dayReached(2027, 1, today)).toBe(9);
+    expect(dayReached(2026, 12, today)).toBeUndefined();
   });
 });

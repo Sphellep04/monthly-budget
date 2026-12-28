@@ -4,6 +4,7 @@ import {
   type ExpenseRow,
   type IncomeRow,
   aggregateMonthlySummary,
+  spentByBudget,
 } from "./supabaseBackend";
 
 function budgetRow(overrides: Partial<BudgetRow> = {}): BudgetRow {
@@ -160,5 +161,33 @@ describe("aggregateMonthlySummary", () => {
     );
 
     expect(summary.budgets[0].rolloverCents).toBe(0n);
+  });
+});
+
+describe("spentByBudget", () => {
+  const expense = (budget_id: number, day: string, amount_cents: string) => ({
+    budget_id,
+    date: `2026-08-${day}`,
+    amount_cents,
+  });
+
+  it("gives what was spent, not the limit", () => {
+    const points = spentByBudget(
+      [budgetRow({ id: 1 }), budgetRow({ id: 2, name: "Fun" })],
+      [expense(1, "02", "1500"), expense(1, "20", "500")],
+    );
+    expect(points.map((p) => [p.name, p.amountCents])).toEqual([
+      ["Groceries", 2000n],
+      ["Fun", 0n],
+    ]);
+  });
+
+  it("can stop at a day, to compare with an unfinished month", () => {
+    const [point] = spentByBudget(
+      [budgetRow({ id: 1 })],
+      [expense(1, "02", "1500"), expense(1, "20", "500")],
+      10,
+    );
+    expect(point.amountCents).toBe(1500n);
   });
 });

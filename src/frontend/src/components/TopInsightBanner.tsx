@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useCategoryBreakdown } from "../hooks/useBudget";
 import { computeTrendingCategory } from "../lib/insights";
-import { shiftMonth } from "../lib/monthMath";
+import { dayReached, shiftMonth } from "../lib/monthMath";
 
 /**
  * Surfaces the single most notable spending-pattern change for the viewed
@@ -18,7 +18,7 @@ export function TopInsightBanner({
 }) {
   const { year: prevY, month: prevM } = shiftMonth(year, month, -1);
   const current = useCategoryBreakdown(year, month);
-  const prev = useCategoryBreakdown(prevY, prevM);
+  const prev = useCategoryBreakdown(prevY, prevM, dayReached(year, month));
 
   if (!current.data || !prev.data) return null;
   const insight = computeTrendingCategory(current.data, prev.data);

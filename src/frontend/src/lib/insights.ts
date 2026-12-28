@@ -197,6 +197,9 @@ export function computeTrendingCategory(
   for (const curr of current) {
     const prevCat = prev.find((p) => p.name === curr.name);
     if (!prevCat || Number(prevCat.amountCents) === 0) continue;
+    // N$20 to N$40 is double, but not worth mentioning.
+    if (Math.abs(Number(curr.amountCents - prevCat.amountCents)) < 5_000)
+      continue;
     const change = pct(Number(curr.amountCents), Number(prevCat.amountCents));
     if (Math.abs(change) > Math.abs(biggestChange)) {
       biggestChange = change;
