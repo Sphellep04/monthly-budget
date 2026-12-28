@@ -6,6 +6,7 @@ import { useAuth } from "../hooks/useAuth";
 import { NotificationInbox } from "./NotificationInbox";
 import { QuickAddDialog } from "./QuickAddDialog";
 import { SettingsModal } from "./SettingsModal";
+import { Wordmark } from "./Wordmark";
 
 interface NavItem {
   label: string;
@@ -115,9 +116,7 @@ export function SidebarInner({
       {/* 3rem clears a typical status bar on its own; env() grows it further
           for devices that actually report a safe-area inset (notches, etc). */}
       <div className="px-5 pt-[max(3rem,env(safe-area-inset-top,0px))] pb-4">
-        <span className="font-display text-xl font-bold text-sidebar-foreground tracking-tight">
-          BudgetWise
-        </span>
+        <Wordmark className="h-7 text-sidebar-foreground" />
       </div>
 
       {/* ── Quick Add ── */}

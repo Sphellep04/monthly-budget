@@ -5,6 +5,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import { type FormEvent, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
+import { Wordmark } from "./Wordmark";
 
 const COPY = {
   "sign-in": { title: "Welcome back", action: "Sign in", busy: "Signing in…" },
@@ -87,8 +88,8 @@ export function LoginPage() {
           className="absolute -z-10 -bottom-44 right-0 w-[118%] max-w-none min-[480px]:-bottom-72 min-[480px]:w-full lg:-bottom-[29vw] lg:left-0 lg:w-screen select-none"
           draggable={false}
         />
-        <p className="font-display text-lg font-semibold">BudgetWise</p>
-        <h1 className="mt-5 max-w-[20rem] font-display text-[2.6rem] font-bold leading-[1.05] tracking-[-0.035em] lg:mt-8 lg:max-w-lg lg:text-6xl">
+        <Wordmark className="h-[2.1rem] lg:h-11" />
+        <h1 className="mt-7 max-w-[20rem] font-display text-[2.6rem] font-bold leading-[1.05] tracking-[-0.035em] lg:mt-8 lg:max-w-lg lg:text-6xl">
           Know where every dollar goes.
         </h1>
       </div>
