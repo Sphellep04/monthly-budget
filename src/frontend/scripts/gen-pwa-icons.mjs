@@ -1,29 +1,28 @@
 /**
- * Generates PWA icon PNGs (+ apple-touch-icon, favicon-32, favicon.ico)
- * from BudgetWise-Logo.png using sharp. The source is a full-bleed square
- * mark (no transparent margins), so every output here is a plain resize -
- * no padding/background compositing needed.
+ * Makes every icon from the ribbon W:
+ *   public/favicon.svg         rounded, for browser tabs
+ *   scripts/icon-app.svg       square, for home screens (phones round it)
+ *   scripts/icon-maskable.svg  smaller W, as Android may crop to a circle
  * Run: node scripts/gen-pwa-icons.mjs
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 
-const SRC = "./public/BudgetWise-Logo.png";
+const TAB = "./public/favicon.svg";
+const APP = "./scripts/icon-app.svg";
+const MASKABLE = "./scripts/icon-maskable.svg";
 
 mkdirSync("./public/icons", { recursive: true });
 
-const sizes = [72, 96, 128, 144, 152, 192, 384, 512];
+const png = (src, size) =>
+  sharp(src, { density: 300 }).resize(size, size).png();
 
-for (const s of sizes) {
-  await sharp(SRC).resize(s, s).png().toFile(`./public/icons/pwa-${s}x${s}.png`);
-  console.log(`✓ public/icons/pwa-${s}x${s}.png`);
+for (const s of [72, 96, 128, 144, 152, 192, 384, 512]) {
+  await png(APP, s).toFile(`./public/icons/pwa-${s}x${s}.png`);
 }
-
-await sharp(SRC).resize(180, 180).png().toFile("./public/apple-touch-icon.png");
-console.log("✓ public/apple-touch-icon.png");
-
-await sharp(SRC).resize(32, 32).png().toFile("./public/favicon-32.png");
-console.log("✓ public/favicon-32.png");
+await png(MASKABLE, 512).toFile("./public/icons/pwa-maskable-512x512.png");
+await png(APP, 512).toFile("./public/BudgetWise-Logo.png");
+await png(APP, 180).toFile("./public/apple-touch-icon.png");
 
 // Minimal multi-frame ICO writer - embeds PNG-format frames, which every
 // modern browser/OS supports directly (no legacy BMP DIB encoding needed).
@@ -49,11 +48,9 @@ function buildIco(pngBuffers, iconSizes) {
   return Buffer.concat([header, ...dirEntries, ...pngBuffers]);
 }
 
-const icoSizes = [16, 32];
+const icoSizes = [16, 32, 48];
 const icoBuffers = await Promise.all(
-  icoSizes.map((s) => sharp(SRC).resize(s, s).png().toBuffer()),
+  icoSizes.map((s) => png(TAB, s).toBuffer()),
 );
 writeFileSync("./public/favicon.ico", buildIco(icoBuffers, icoSizes));
-console.log("✓ public/favicon.ico");
-
-console.log("\nAll icons generated from BudgetWise-Logo.png");
+console.log("Icons written to public/");

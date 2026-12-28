@@ -85,7 +85,7 @@ export function LoginPage() {
           alt=""
           width={1100}
           height={1270}
-          className="absolute -z-10 -bottom-44 right-0 w-[118%] max-w-none min-[480px]:-bottom-72 min-[480px]:w-full lg:-bottom-[29vw] lg:left-0 lg:w-screen select-none"
+          className="absolute -z-10 -bottom-44 right-0 w-[118%] max-w-none min-[480px]:-bottom-72 min-[480px]:w-full lg:-bottom-[29vw] lg:left-0 lg:w-screen [mask-image:linear-gradient(to_bottom,transparent,black_25%)] select-none"
           draggable={false}
         />
         <Wordmark className="h-[2.1rem] lg:h-11" />
