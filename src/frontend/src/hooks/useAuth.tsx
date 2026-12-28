@@ -12,7 +12,7 @@ import {
 import { toast } from "sonner";
 import { authErrorMessage } from "../lib/authError";
 import { clearPersistedQueries } from "../lib/queryPersister";
-import { supabase } from "../lib/supabaseClient";
+import { openedFromResetLink, supabase } from "../lib/supabaseClient";
 
 interface AuthContextValue {
   session: Session | null;
@@ -42,7 +42,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastUserId = useRef<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
-  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] =
+    useState(openedFromResetLink);
 
   useEffect(() => {
     // Synced figures are kept on the device so the app opens offline. They
