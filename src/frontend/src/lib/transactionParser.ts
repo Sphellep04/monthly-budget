@@ -87,7 +87,7 @@ function toCents(whole: string, fraction = ""): bigint | null {
   return cents > 0n ? cents : null;
 }
 
-function extractDate(text: string): string | null {
+export function extractDate(text: string): string | null {
   // DD/MM/YYYY or DD-MM-YYYY or DD/MM/YY
   const numeric = text.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})\b/);
   if (numeric) {

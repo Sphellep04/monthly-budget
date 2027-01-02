@@ -1095,22 +1095,24 @@ export function createSupabaseBackend(userId: string): Backend {
     },
 
     async createExpense(input: ExpenseInput) {
-      const inserted = unwrap(
-        await supabase
-          .from("expenses")
-          .insert({
-            owner: userId,
-            budget_id: input.budgetId,
-            date: input.date,
-            amount_cents: input.amountCents.toString(),
-            notes: input.notes ?? null,
-            receipt_url: input.receiptUrl ?? null,
-            ...(input.items?.length && { items: input.items }),
-          })
-          .select()
-          .single(),
-      ) as ExpenseRow;
-      return mapExpense(inserted);
+      const row = {
+        owner: userId,
+        budget_id: input.budgetId,
+        date: input.date,
+        amount_cents: input.amountCents.toString(),
+        notes: input.notes ?? null,
+        receipt_url: input.receiptUrl ?? null,
+      };
+      const insert = (values: typeof row & { items?: ReceiptItem[] }) =>
+        supabase.from("expenses").insert(values).select().single();
+      let result = await insert(
+        input.items?.length ? { ...row, items: input.items } : row,
+      );
+      // Before migration 0023 there's no place for the items. The expense and
+      // its photo still matter more.
+      if (result.error?.code === "PGRST204" && input.items?.length)
+        result = await insert(row);
+      return mapExpense(unwrap(result) as ExpenseRow);
     },
 
     async createExpensesBulk(input: BulkCreateExpensesInput) {

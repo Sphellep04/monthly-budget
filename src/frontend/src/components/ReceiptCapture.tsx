@@ -2,11 +2,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useRef, useState } from "react";
-import { extractReceiptTotal } from "../lib/receiptAmount";
-import { extractReceiptItems, sumItems } from "../lib/receiptItems";
+import { useGetExpensesInRange } from "../hooks/useBudget";
+import { shiftDays } from "../lib/localDate";
+import type { Reader } from "../lib/readImage";
+import { type ReceiptReading, sumItems } from "../lib/receiptText";
 import { supabase } from "../lib/supabaseClient";
-import type { ReceiptItem } from "../types";
-import { formatMoney } from "../types";
+import type { Expense, ReceiptItem } from "../types";
+import { formatCents, formatMoney } from "../types";
 
 const TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -92,7 +94,7 @@ export function ItemsEditor({
               step="0.01"
               value={r.price}
               onChange={(e) => edit(r.key, { price: e.target.value })}
-              className="h-11 w-24 text-base text-right tabular-nums"
+              className="h-11 w-28 text-base text-right tabular-nums"
             />
             <Button
               type="button"
@@ -129,24 +131,89 @@ export function ItemsEditor({
   );
 }
 
-/** Takes or picks a receipt photo and reads the total and the items off it. */
+/** What to say after reading a receipt. */
+export function receiptMessage({
+  items,
+  addsUp,
+}: Pick<ReceiptReading, "items" | "addsUp">): string {
+  if (addsUp) return "Read from the photo, and the items match the total.";
+  return items.length === 0
+    ? "No items could be read. The photo is still kept, and you can type them in."
+    : "Some of this may be misread, so check it against the slip.";
+}
+
+/**
+ * A receipt often comes after its payment was already added from a statement
+ * or a screenshot. Then it belongs to that one.
+ */
+export function AlreadyAdded({
+  totalCents,
+  date,
+  onAttach,
+}: {
+  totalCents: number;
+  date: string;
+  onAttach: (expense: Expense) => void;
+}) {
+  const nearby = useGetExpensesInRange(
+    shiftDays(date, -3),
+    shiftDays(date, 3),
+    totalCents > 0,
+  );
+  const same =
+    nearby.data?.filter(
+      (e) => Number(e.amountCents) === totalCents && e.id > 0n,
+    ) ?? [];
+  const already = same.find((e) => !e.receiptUrl);
+  if (!already) {
+    if (same.length === 0) return null;
+    return (
+      <p className="mt-3 rounded-2xl border border-border bg-muted/40 p-4 text-base">
+        {formatCents(same[0].amountCents)}
+        {same[0].notes ? ` at ${same[0].notes}` : ""} is already in the app with
+        its receipt. Only add this if you paid twice.
+      </p>
+    );
+  }
+  return (
+    <div className="mt-3 rounded-2xl border border-border bg-muted/40 p-4 space-y-3">
+      <p className="text-base">
+        {formatCents(already.amountCents)}
+        {already.notes ? ` at ${already.notes}` : ""} is already in the app. Add
+        the receipt to it, so it isn't counted twice.
+      </p>
+      <Button
+        type="button"
+        className="h-11 w-full rounded-2xl text-base"
+        onClick={() => onAttach(already)}
+      >
+        Add the receipt to that one
+      </Button>
+    </div>
+  );
+}
+
+/** Takes or picks receipt photos and reads the total and the items off them. */
 export function ReceiptCapture({
   receipt,
   totalCents,
   onChange,
-  onTotal,
+  onRead,
+  note = "",
 }: {
   receipt: Receipt | null;
   /** The expense's amount, to check the items against. */
   totalCents: number;
   onChange: (receipt: Receipt | null) => void;
-  /** Called with the total on the receipt, when one was found. */
-  onTotal?: (cents: number) => void;
+  /** Called with the total, date and shop on the receipt. */
+  onRead?: (reading: ReceiptReading) => void;
+  /** Shown first, for a receipt that was read somewhere else. */
+  note?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(note);
   const file = receipt?.file;
 
   useEffect(() => {
@@ -156,35 +223,34 @@ export function ReceiptCapture({
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const picked = e.target.files?.[0];
+  async function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (!picked) return;
-    if (!TYPES.includes(picked.type) || picked.size > MAX_BYTES) {
+    if (picked.length === 0) return;
+    if (picked.some((f) => !TYPES.includes(f.type) || f.size > MAX_BYTES)) {
       setMessage("Use a JPG, PNG, GIF or WEBP photo of up to 10 MB.");
       return;
     }
     setMessage("");
-    onChange({ file: picked, items: [] });
+    onChange({ file: picked[0], items: [] });
     setBusy(true);
+    let reader: Reader | undefined;
     try {
-      const { readImage } = await import("../lib/readImage");
-      const [lines] = await readImage(picked, [{ from: 0, to: 1, mode: "6" }]);
-      const text = lines.map((l) => l.text).join("\n");
-      const items = extractReceiptItems(text);
-      const total = extractReceiptTotal(text);
-      onChange({ file: picked, items });
-      if (total) onTotal?.(Math.round(Number(total) * 100));
-      setMessage(
-        items.length === 0
-          ? "No items could be read. The photo is still kept, and you can type them in."
-          : "Read from the photo. Check them, as receipts can be misread.",
-      );
+      const [{ openReader }, { readReceipt }] = await Promise.all([
+        import("../lib/readImage"),
+        import("../lib/readReceipt"),
+      ]);
+      reader = await openReader();
+      const reading = await readReceipt(reader, picked);
+      onChange({ file: reading.file, items: reading.items });
+      onRead?.(reading);
+      setMessage(receiptMessage(reading));
     } catch {
       setMessage(
         "The photo couldn't be read, but it's still kept with the expense.",
       );
     } finally {
+      await reader?.close();
       setBusy(false);
     }
   }
@@ -194,10 +260,11 @@ export function ReceiptCapture({
       <input
         ref={inputRef}
         type="file"
+        multiple
         aria-label="Receipt photo"
         accept={TYPES.join(",")}
         className="hidden"
-        onChange={handleFile}
+        onChange={handleFiles}
       />
       {receipt && preview ? (
         <div className="flex items-center gap-3 rounded-2xl border border-border p-3">
@@ -235,7 +302,7 @@ export function ReceiptCapture({
           className="h-12 w-full rounded-2xl text-base"
           onClick={() => inputRef.current?.click()}
         >
-          Add a receipt photo
+          Add receipt photos
         </Button>
       )}
       {message && (

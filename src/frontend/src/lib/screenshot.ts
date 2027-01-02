@@ -1,6 +1,6 @@
 import { type Statement, type StatementLine, describe } from "./bankStatement";
 import { toLocalISODate } from "./localDate";
-import { type TextLine, readImage } from "./readImage";
+import type { Reader, TextLine } from "./readImage";
 
 /**
  * Reads the list of transactions in a screenshot of the FNB app: a name, the
@@ -115,24 +115,19 @@ export function screenshotStatement(lines: StatementLine[]): Statement {
   };
 }
 
-/** The transactions in the pictures, and all the text for when there's none. */
+/** The transactions in the pictures; empty when they don't show a list. */
 export async function readScreenshots(
+  reader: Reader,
   files: Blob[],
-): Promise<{ lines: StatementLine[]; text: string }> {
+): Promise<StatementLine[]> {
   const screens: StatementLine[][] = [];
   for (const file of files) {
-    const [left, right] = await readImage(file, [
-      // The name can run far to the right, so the two areas overlap.
-      { from: 0, to: 0.72, mode: "11" },
-      { from: 0.6, to: 1, mode: "11" },
-    ]);
+    // The name can run far to the right, so the two areas overlap.
+    const left = await reader.read(file, { from: 0, to: 0.72, mode: "11" });
+    const right = await reader.read(file, { from: 0.6, to: 1, mode: "11" });
     screens.push(linesFromColumns(left, right));
   }
-  const lines = joinScreens(screens);
-  if (lines.length > 0) return { lines, text: "" };
-  // Not a list, so probably a bank message: read it as plain text.
-  const [whole] = await readImage(files[0], [{ from: 0, to: 1, mode: "6" }]);
-  return { lines, text: whole.map((l) => l.text).join("\n") };
+  return joinScreens(screens);
 }
 
 // Quick add hands a list over to the statement page to be checked there.
@@ -140,8 +135,8 @@ let waiting: Statement | null = null;
 export const handOver = (statement: Statement) => {
   waiting = statement;
 };
-export const takeHandedOver = () => {
-  const statement = waiting;
+export const handedOver = () => waiting;
+/** Only once the page shows: React can throw away a first attempt at it. */
+export const clearHandedOver = () => {
   waiting = null;
-  return statement;
 };

@@ -26,6 +26,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { useAuth } from "../hooks/useAuth";
 import {
   useAddExpense,
   useBudgets,
@@ -38,9 +39,20 @@ import { extractKeyword, suggestCategory } from "../lib/autoCategorize";
 import { suggestColor } from "../lib/categoryStyle";
 import { toLocalISODate } from "../lib/localDate";
 import { monthOf } from "../lib/payMonth";
+import type { Reader } from "../lib/readImage";
 import { categoryFor } from "../lib/statementSort";
 import { parseTransactionText } from "../lib/transactionParser";
+import type { Expense } from "../types";
 import { CATEGORIES, UNPLANNED_CATEGORY } from "../types";
+import { ExpenseEditDialog } from "./ExpenseEditDialog";
+import {
+  AlreadyAdded,
+  type Receipt,
+  ReceiptCapture,
+  finishedItems,
+  receiptMessage,
+  uploadReceipt,
+} from "./ReceiptCapture";
 
 interface Props {
   open: boolean;
@@ -52,10 +64,14 @@ function todayIso(): string {
 }
 
 export function QuickAddDialog({ open, onOpenChange }: Props) {
-  const [mode, setMode] = useState<"text" | "image">("text");
+  const [mode, setMode] = useState<"text" | "image">("image");
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [receiptNote, setReceiptNote] = useState("");
+  const [attachTo, setAttachTo] = useState<Expense | null>(null);
   const [rawText, setRawText] = useState("");
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
+  const { userId } = useAuth();
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -104,31 +120,66 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
   async function readPictures(files: File[]) {
     setOcrBusy(true);
     setOcrError(null);
+    setReceipt(null);
+    let reader: Reader | undefined;
     try {
-      const { handOver, readScreenshots, screenshotStatement } = await import(
-        "../lib/screenshot"
+      const [image, screenshot, { readReceipt }, { looksLikeReceipt }] =
+        await Promise.all([
+          import("../lib/readImage"),
+          import("../lib/screenshot"),
+          import("../lib/readReceipt"),
+          import("../lib/receiptText"),
+        ]);
+      reader = await image.openReader();
+
+      if (await image.isScreenshot(files[0])) {
+        const lines = await screenshot.readScreenshots(reader, files);
+        if (lines.length > 1) {
+          screenshot.handOver(screenshot.screenshotStatement(lines));
+          handleClose(false);
+          navigate({ to: "/statement" });
+          return;
+        }
+        const [only] = lines;
+        if (only?.direction === "out") {
+          setRawText(only.label);
+          setAmountStr((Number(only.amountCents) / 100).toFixed(2));
+          setDate(only.date);
+          setMerchant(only.label);
+          setCategory(categoryFor(only, categoryRules));
+          return;
+        }
+      }
+
+      const reading = await readReceipt(reader, files);
+      if (!looksLikeReceipt(reading.texts)) {
+        const text = reading.texts[reading.texts.length - 1];
+        setRawText(text);
+        applyParsed(text);
+        return;
+      }
+      if (!reading.totalCents) {
+        setOcrError(
+          "The total couldn't be read. Lay the slip flat in good light, with nothing over the total, and try again.",
+        );
+        return;
+      }
+      setReceipt({ file: reading.file, items: reading.items });
+      setReceiptNote(receiptMessage(reading));
+      setAmountStr((reading.totalCents / 100).toFixed(2));
+      if (reading.date) setDate(reading.date);
+      if (reading.shop) {
+        setMerchant(reading.shop);
+        const suggestion = suggestCategory(reading.shop, categoryRules);
+        if (suggestion) setCategory(suggestion.category);
+      }
+    } catch (e) {
+      console.error(e);
+      setOcrError(
+        "The picture reader couldn't start. Close the app fully, open it again and try once more.",
       );
-      const { lines, text } = await readScreenshots(files);
-      if (lines.length > 1) {
-        handOver(screenshotStatement(lines));
-        handleClose(false);
-        navigate({ to: "/statement" });
-        return;
-      }
-      const [only] = lines;
-      if (only?.direction === "out") {
-        setRawText(only.label);
-        setAmountStr((Number(only.amountCents) / 100).toFixed(2));
-        setDate(only.date);
-        setMerchant(only.label);
-        setCategory(categoryFor(only, categoryRules));
-        return;
-      }
-      setRawText(text);
-      applyParsed(text);
-    } catch {
-      setOcrError("Couldn't read that picture. Try pasting the text instead.");
     } finally {
+      await reader?.close();
       setOcrBusy(false);
     }
   }
@@ -151,7 +202,9 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
   }
 
   function reset() {
-    setMode("text");
+    setMode("image");
+    setReceipt(null);
+    setAttachTo(null);
     setRawText("");
     setOcrError(null);
     setAmountStr("");
@@ -214,6 +267,11 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
         date,
         amountCents: BigInt(Math.round(amount * 100)),
         notes: merchant.trim() || undefined,
+        receiptUrl:
+          receipt && userId
+            ? await uploadReceipt(userId, receipt.file)
+            : undefined,
+        items: receipt ? finishedItems(receipt.items) : undefined,
       });
 
       const keyword = extractKeyword(merchant || rawText);
@@ -235,16 +293,28 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
   const hasParsedSomething = amountStr || merchant || category;
   const canSubmit = amountStr.trim() !== "" && category !== "";
 
+  const totalCents = Math.round((Number.parseFloat(amountStr) || 0) * 100);
+
+  if (attachTo) {
+    return (
+      <ExpenseEditDialog
+        expense={attachTo}
+        newReceipt={receipt}
+        onClose={() => handleClose(false)}
+      />
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg shadow-premium">
+      <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto shadow-premium">
         <DialogHeader>
           <DialogTitle className="font-display text-xl font-bold">
             Quick Add
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            Paste a bank SMS/notification, or a screenshot of one - the amount,
-            date, and category get filled in for you to check.
+            Add a receipt, a screenshot or a bank message, and check what's
+            filled in.
           </DialogDescription>
         </DialogHeader>
 
@@ -253,8 +323,8 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
           onValueChange={(v) => setMode(v as "text" | "image")}
         >
           <TabsList className="grid grid-cols-2 w-full">
+            <TabsTrigger value="image">Photo</TabsTrigger>
             <TabsTrigger value="text">Paste text</TabsTrigger>
-            <TabsTrigger value="image">Screenshot</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -277,6 +347,20 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
             rows={3}
             className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm input-focus resize-none"
           />
+        ) : receipt ? (
+          <div>
+            <ReceiptCapture
+              receipt={receipt}
+              totalCents={totalCents}
+              onChange={setReceipt}
+              note={receiptNote}
+            />
+            <AlreadyAdded
+              totalCents={totalCents}
+              date={date || todayIso()}
+              onAttach={setAttachTo}
+            />
+          </div>
         ) : (
           <div
             onPaste={handlePaste}
@@ -285,7 +369,9 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
             {ocrBusy ? (
               <>
                 <Spinner className="w-5 h-5" />
-                <p className="text-xs text-muted-foreground">Reading it…</p>
+                <p className="text-base" aria-live="polite">
+                  Reading it. This can take half a minute.
+                </p>
               </>
             ) : (
               <>
@@ -295,18 +381,19 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
                   className="h-11 rounded-2xl text-base"
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  Choose screenshots
+                  Choose photos
                 </Button>
                 <p className="text-sm text-muted-foreground max-w-xs">
-                  One transaction, or the whole list in your FNB app. The
-                  picture is read on this device and isn't kept.
+                  A receipt, with its card slip if you like, or screenshots of
+                  the list in your FNB app. They're read on this device, and
+                  only a receipt is kept.
                 </p>
               </>
             )}
             <input
               ref={fileInputRef}
               type="file"
-              aria-label="Screenshot"
+              aria-label="Photos"
               accept="image/*"
               multiple
               className="hidden"
@@ -316,7 +403,9 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
           </div>
         )}
         {ocrError && (
-          <p className="text-xs text-destructive -mt-2">{ocrError}</p>
+          <p role="alert" className="text-sm text-destructive -mt-2">
+            {ocrError}
+          </p>
         )}
 
         <div className="space-y-3 pt-1 border-t border-border/60">

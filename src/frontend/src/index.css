@@ -398,3 +398,16 @@
     print-color-adjust: exact;
   }
 }
+
+/* iPhones give date fields a width and height of their own, which pushed them
+   off the side of a dialog. */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}

@@ -136,7 +136,7 @@ export function suggestCategory(
  * True when `keyword` starts a word in the text. Short ones have to be the
  * whole word, so "current account" isn't rent and "Pepsi" isn't PEP.
  */
-function mentions(text: string, keyword: string): boolean {
+export function mentions(text: string, keyword: string): boolean {
   const isWordChar = (c = "") => /[a-z0-9]/.test(c);
   let at = text.indexOf(keyword);
   while (at !== -1) {

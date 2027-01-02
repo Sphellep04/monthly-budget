@@ -24,16 +24,15 @@ import {
   useAddExpense,
   useBudgets,
   useCreateSplitExpense,
-  useGetExpensesInRange,
 } from "../hooks/useBudget";
 import { toLocalISODate } from "../lib/localDate";
-import { shiftDays } from "../lib/localDate";
 import { monthRange, monthSpan } from "../lib/payMonth";
 import { computeSplitTotals, validateSplitExpense } from "../lib/splitExpense";
 import type { Expense } from "../types";
 import { formatCents, getMonthName } from "../types";
 import { ExpenseEditDialog } from "./ExpenseEditDialog";
 import {
+  AlreadyAdded,
   type Receipt,
   ReceiptCapture,
   finishedItems,
@@ -129,21 +128,6 @@ export function ExpenseForm({
   const [receiptError, setReceiptError] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [attachTo, setAttachTo] = useState<Expense | null>(null);
-
-  // A receipt often comes after its payment was already added from a
-  // statement or a screenshot, and then it belongs to that one.
-  const nearby = useGetExpensesInRange(
-    shiftDays(date || today, -3),
-    shiftDays(date || today, 3),
-    !!receipt && totalCents > 0,
-  );
-  const already =
-    receipt && totalCents > 0
-      ? nearby.data?.find(
-          (e) =>
-            Number(e.amountCents) === totalCents && !e.receiptUrl && e.id > 0n,
-        )
-      : undefined;
 
   function reset() {
     setDate(defaultDate);
@@ -468,26 +452,20 @@ export function ExpenseForm({
               receipt={receipt}
               totalCents={totalCents}
               onChange={setReceipt}
-              onTotal={(cents) => {
-                setAmountStr((cents / 100).toFixed(2));
+              onRead={(reading) => {
+                if (!reading.totalCents) return;
+                setAmountStr((reading.totalCents / 100).toFixed(2));
                 setAmountError("");
+                if (!notes.trim() && reading.shop) setNotes(reading.shop);
+                if (reading.date) setDate(reading.date);
               }}
             />
-            {already && (
-              <div className="mt-3 rounded-2xl border border-border bg-muted/40 p-4 space-y-3">
-                <p className="text-base">
-                  {formatCents(already.amountCents)}
-                  {already.notes ? ` at ${already.notes}` : ""} is already in
-                  the app. Add the receipt to it, so it isn't counted twice.
-                </p>
-                <Button
-                  type="button"
-                  className="h-11 w-full rounded-2xl text-base"
-                  onClick={() => setAttachTo(already)}
-                >
-                  Add the receipt to that one
-                </Button>
-              </div>
+            {receipt && (
+              <AlreadyAdded
+                totalCents={totalCents}
+                date={date || today}
+                onAttach={setAttachTo}
+              />
             )}
             {receiptError && (
               <p role="alert" className="text-sm text-destructive mt-1">
