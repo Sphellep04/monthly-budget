@@ -19,12 +19,13 @@ import {
   useListBudgets,
 } from "../hooks/useBudget";
 import { shiftMonth } from "../lib/monthMath";
+import { currentMonth } from "../lib/payMonth";
 import { formatMoney, getMonthName } from "../types";
 
 export function BudgetsPage() {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const now = currentMonth();
+  const [year, setYear] = useState(now.year);
+  const [month, setMonth] = useState(now.month);
   const {
     data: budgets,
     isLoading,

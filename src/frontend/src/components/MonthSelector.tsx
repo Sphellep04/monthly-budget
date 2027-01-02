@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
+import { currentMonth, monthSpan } from "../lib/payMonth";
 import { getMonthName } from "../types";
 
 interface MonthSelectorProps {
@@ -16,12 +17,10 @@ export function MonthSelector({
   onChange,
   monthsAhead = 0,
 }: MonthSelectorProps) {
-  const now = new Date();
-  const isCurrentMonth =
-    year === now.getFullYear() && month === now.getMonth() + 1;
-  const atLatest =
-    year * 12 + month >=
-    now.getFullYear() * 12 + now.getMonth() + 1 + monthsAhead;
+  const now = currentMonth();
+  const isCurrentMonth = year === now.year && month === now.month;
+  const span = monthSpan(year, month);
+  const atLatest = year * 12 + month >= now.year * 12 + now.month + monthsAhead;
   const [direction, setDirection] = useState<"left" | "right" | null>(null);
 
   function goBack() {
@@ -69,9 +68,10 @@ export function MonthSelector({
           <div className="flex flex-col items-center leading-none">
             <span className="text-sm font-semibold text-foreground font-display tracking-tight">
               {getMonthName(month)}
+              {span && ` ${year}`}
             </span>
             <span className="text-xs text-muted-foreground font-mono tabular-nums mt-0.5">
-              {year}
+              {span || year}
             </span>
           </div>
           {isCurrentMonth && (

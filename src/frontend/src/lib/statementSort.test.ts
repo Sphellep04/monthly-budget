@@ -128,3 +128,44 @@ describe("transfers with a savings plan", () => {
     ).toBe(false);
   });
 });
+
+describe("across two statements", () => {
+  const first = { date: "2026-02-27", amountCents: 20000n };
+  const next = line({
+    label: "Cashback at Demo",
+    date: "2026-03-01",
+    posted: "2026-03-01",
+    amountCents: 20000n,
+  });
+  const isDuplicate = (notes?: string) =>
+    sortStatement([next], [], [{ ...first, notes }], [])[0].duplicate;
+
+  it("keeps the same amount at another place", () => {
+    expect(isDuplicate("Payment to Somebody")).toBe(false);
+    expect(isDuplicate("Cashback at Demo")).toBe(true);
+    expect(isDuplicate()).toBe(true);
+  });
+
+  it("corrects a salary that was typed in as an estimate", () => {
+    const pay = line({
+      kind: "income",
+      direction: "in",
+      label: "Salary",
+      date: "2026-03-20",
+      posted: "2026-03-20",
+      amountCents: 1_910_000n,
+    });
+    const typed = (amountCents: bigint, source = "My salary") => ({
+      id: 7n,
+      source,
+      date: "2026-03-25",
+      amountCents,
+    });
+    const sorted = (i: ReturnType<typeof typed>) =>
+      sortStatement([pay], [], [], [i])[0];
+    expect(sorted(typed(2_000_000n)).corrects?.id).toBe(7n);
+    expect(sorted(typed(2_000_000n)).include).toBe(true);
+    expect(sorted(typed(900_000n)).corrects).toBeUndefined();
+    expect(sorted(typed(2_000_000n, "Sold a phone")).corrects).toBeUndefined();
+  });
+});

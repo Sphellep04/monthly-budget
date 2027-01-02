@@ -7,6 +7,7 @@ import { useUndoableDelete } from "../hooks/useUndoableDelete";
 import { formatCents } from "../types";
 import type { Expense } from "../types";
 import { ExpenseEditDialog } from "./ExpenseEditDialog";
+import { ItemsList } from "./ReceiptCapture";
 import { RowActions } from "./RowActions";
 
 interface ExpenseListProps {
@@ -24,41 +25,17 @@ function formatDate(iso: string) {
   });
 }
 
-/** Convert a base64 data URL to a Blob URL so browsers will open it in a new tab */
-function openReceiptInTab(dataUrl: string) {
-  try {
-    const [header, b64] = dataUrl.split(",");
-    const mimeMatch = header.match(/:(.*?);/);
-    const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
-    const binary = atob(b64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    const blob = new Blob([bytes], { type: mime });
-    const blobUrl = URL.createObjectURL(blob);
-    const win = window.open(blobUrl, "_blank", "noopener,noreferrer");
-    // Revoke after a short delay to allow the tab to load
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
-    if (!win) {
-      toast.error("Popup blocked - please allow popups for this site.");
-    }
-  } catch {
-    toast.error("Could not open receipt.");
-  }
-}
-
 /** Small receipt badge button for expense rows */
 function ReceiptBadge({ url }: { url: string }) {
   return (
-    <button
-      type="button"
-      onClick={() => openReceiptInTab(url)}
-      title="View receipt"
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
       className="flex items-center px-2 py-0.5 rounded-md bg-primary/8 border border-primary/20 text-primary hover:bg-primary/15 transition-colors text-xs font-medium shrink-0"
     >
       Receipt
-    </button>
+    </a>
   );
 }
 
@@ -160,6 +137,7 @@ export function ExpenseList({
                   </span>
                 )}
               </div>
+              <ItemsList items={expense.items} />
             </div>
 
             {/* Amount */}

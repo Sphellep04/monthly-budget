@@ -26,6 +26,7 @@ These are screenshots of the running app, filled with made-up figures.
 
 - **Home** - what's left to spend, how much that is a day, your pace through the month and the next bill
 - **Monthly budgets** - a limit, colour and picture for each category. Copy last month's in one tap, carry unused room over, or add your own categories
+- **Your own month** - start the month on payday instead of the 1st. A salary that comes a few days early counts for the month it pays for
 - **Report** - a month, 3 months, a year or your own dates. Tap any bar, slice or place and the rest of the report follows. Saves as a designed PDF, or an Excel workbook with live totals
 - **Monthly review** - says where the money is going wrong (payday spending, fees, cash, eating out), what a change is worth, and suggests limits for next month. Plain rules on your own figures, no AI service
 - **Year in review and charts** - the months side by side, and trends per budget
@@ -33,8 +34,9 @@ These are screenshots of the running app, filled with made-up figures.
 ### Fill it in quickly
 
 - **Bank statements** - open an FNB Namibia PDF, or CSV and OFX from any bank. It sorts every transaction, skips what's already in the app, checks the total against the closing balance and remembers your corrections
+- **Screenshots** - pick one or more pictures of the list in the FNB app and every transaction in them is read, without counting overlaps twice
 - **Quick add** - paste a bank SMS, or a screenshot of one, and the amount, date and shop are filled in for you to check
-- **Receipts** - take a photo and the total is read. The photo stays with the expense and in a gallery
+- **Receipts** - take a photo and the total and each item are read, and checked against the amount. If the payment is already in the app, the receipt joins it
 - **Recurring bills and income** - added by themselves every month, quarter or year
 - **Learns as you go** - a shop you've sorted once is sorted for you next time. One expense can also be split over several budgets
 

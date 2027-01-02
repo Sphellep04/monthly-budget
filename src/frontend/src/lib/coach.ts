@@ -1,6 +1,7 @@
 import { formatMoney } from "../types";
 import type { ArtName } from "./categoryStyle";
 import { artFor } from "./categoryStyle";
+import { dayNumber, isInMonth, isSalary } from "./payMonth";
 
 /**
  * Looks through a month and says where the money is leaking, in plain words.
@@ -101,12 +102,11 @@ export function reviewMonth(input: CoachInput): Review {
   const empty = { incomeCents: income, spentCents: spent };
   if (expenses.length === 0) return { ...empty, findings: [], best: null };
 
-  const prefix = `${year}-${String(month).padStart(2, "0")}`;
-  const isCurrent = today.startsWith(prefix);
-  const lastDay = isCurrent ? dayOf(today) : 31;
+  const isCurrent = isInMonth(today, year, month);
+  const lastDay = isCurrent ? dayNumber(today) : 31;
   const earlier = input.earlier
     .filter((m) => m.length > 0)
-    .map((m) => m.filter((e) => dayOf(e.date) <= lastDay));
+    .map((m) => m.filter((e) => dayNumber(e.date) <= lastDay));
 
   const findings: Finding[] = [];
   const add = (f: Finding) => findings.push(f);
@@ -138,6 +138,25 @@ export function reviewMonth(input: CoachInput): Review {
     }
   }
 
+  // ── The same pay twice ──
+  const pays = incomes
+    .filter((i) => Number(i.amountCents) >= 200_000)
+    .sort((a, b) => Number(b.amountCents) - Number(a.amountCents));
+  if (
+    pays.length >= 2 &&
+    pays.slice(0, 2).some((i) => isSalary(i.source)) &&
+    Number(pays[1].amountCents) >= Number(pays[0].amountCents) * 0.85
+  ) {
+    add({
+      id: "pay-twice",
+      tone: "fix",
+      title: "Your salary may be counted twice",
+      detail: `There's ${rand(Number(pays[0].amountCents))} on the ${ordinal(dayOf(pays[0].date))} and ${rand(Number(pays[1].amountCents))} on the ${ordinal(dayOf(pays[1].date))}.`,
+      tip: "If one is an estimate you typed in, delete it under Bills and income.",
+      art: "coins",
+    });
+  }
+
   // ── The days after payday ──
   const pay = incomes.reduce<CoachInput["incomes"][number] | null>(
     (best, i) => (!best || i.amountCents > best.amountCents ? i : best),
@@ -145,12 +164,12 @@ export function reviewMonth(input: CoachInput): Review {
   );
   const payCents = Number(pay?.amountCents ?? 0);
   if (pay && payCents >= income / 2) {
-    const from = dayOf(pay.date);
+    const from = isInMonth(pay.date, year, month) ? dayNumber(pay.date) : 1;
     const until = from + PAYDAY_DAYS - 1;
     const after = expenses.filter(
       (e) =>
-        dayOf(e.date) >= from &&
-        dayOf(e.date) <= until &&
+        dayNumber(e.date) >= from &&
+        dayNumber(e.date) <= until &&
         e.category !== "Housing",
     );
     const rate = share(total(after), payCents);
@@ -162,7 +181,7 @@ export function reviewMonth(input: CoachInput): Review {
         id: "payday",
         tone: rate >= 40 ? "fix" : "watch",
         title: `${rate}% of your pay was gone within ${PAYDAY_DAYS} days`,
-        detail: `${rand(payCents)} came in on the ${ordinal(from)}, and ${rand(total(after))} of it was spent in the days right after, not counting rent. The biggest was ${rand(Number(biggest.amountCents))}${biggest.notes ? ` (${biggest.notes})` : ""}.`,
+        detail: `${rand(payCents)} came in on the ${ordinal(dayOf(pay.date))}, and ${rand(total(after))} of it was spent in the days right after, not counting rent. The biggest was ${rand(Number(biggest.amountCents))}${biggest.notes ? ` (${biggest.notes})` : ""}.`,
         tip: "Wait a week before buying anything big after payday. If you still want it then, buy it.",
         art: "cal",
       });

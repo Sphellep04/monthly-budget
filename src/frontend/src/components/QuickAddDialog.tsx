@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   type ClipboardEvent,
@@ -37,6 +37,8 @@ import {
 import { extractKeyword, suggestCategory } from "../lib/autoCategorize";
 import { suggestColor } from "../lib/categoryStyle";
 import { toLocalISODate } from "../lib/localDate";
+import { monthOf } from "../lib/payMonth";
+import { categoryFor } from "../lib/statementSort";
 import { parseTransactionText } from "../lib/transactionParser";
 import { CATEGORIES, UNPLANNED_CATEGORY } from "../types";
 
@@ -54,6 +56,7 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
   const [rawText, setRawText] = useState("");
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
+  const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [amountStr, setAmountStr] = useState("");
@@ -65,8 +68,7 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
 
   const { data: customCategories = [] } = useCategories();
   const { data: categoryRules = [] } = useCategoryRules();
-  const targetYear = Number(date.slice(0, 4)) || new Date().getFullYear();
-  const targetMonth = Number(date.slice(5, 7)) || new Date().getMonth() + 1;
+  const { year: targetYear, month: targetMonth } = monthOf(date || todayIso());
   const { data: monthBudgets = [] } = useBudgets(targetYear, targetMonth);
   const createBudget = useCreateBudget();
   const addExpense = useAddExpense();
@@ -99,42 +101,42 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
     if (value.trim()) applyParsed(value);
   }
 
-  async function runOcrOnFile(file: File) {
+  async function readPictures(files: File[]) {
     setOcrBusy(true);
     setOcrError(null);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      });
-      // Dynamic import so Tesseract.js stays out of the main bundle.
-      const { createWorker } = await import("tesseract.js");
-      const worker = await createWorker("eng", 1, { logger: () => {} });
-      try {
-        const {
-          data: { text },
-        } = await worker.recognize(dataUrl);
-        // The image and its data URL are never stored or uploaded anywhere -
-        // only the extracted text is kept, and that reference is dropped
-        // once this function returns.
-        setRawText(text);
-        applyParsed(text);
-      } finally {
-        await worker.terminate();
+      const { handOver, readScreenshots, screenshotStatement } = await import(
+        "../lib/screenshot"
+      );
+      const { lines, text } = await readScreenshots(files);
+      if (lines.length > 1) {
+        handOver(screenshotStatement(lines));
+        handleClose(false);
+        navigate({ to: "/statement" });
+        return;
       }
+      const [only] = lines;
+      if (only?.direction === "out") {
+        setRawText(only.label);
+        setAmountStr((Number(only.amountCents) / 100).toFixed(2));
+        setDate(only.date);
+        setMerchant(only.label);
+        setCategory(categoryFor(only, categoryRules));
+        return;
+      }
+      setRawText(text);
+      applyParsed(text);
     } catch {
-      setOcrError("Couldn't read that image. Try pasting the text instead.");
+      setOcrError("Couldn't read that picture. Try pasting the text instead.");
     } finally {
       setOcrBusy(false);
     }
   }
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (file) runOcrOnFile(file);
+    if (files.length > 0) readPictures(files);
   }
 
   function handlePaste(e: ClipboardEvent<HTMLDivElement>) {
@@ -144,7 +146,7 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
     const file = item?.getAsFile();
     if (file) {
       e.preventDefault();
-      runOcrOnFile(file);
+      readPictures([file]);
     }
   }
 
@@ -252,7 +254,7 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
         >
           <TabsList className="grid grid-cols-2 w-full">
             <TabsTrigger value="text">Paste text</TabsTrigger>
-            <TabsTrigger value="image">Paste / upload image</TabsTrigger>
+            <TabsTrigger value="image">Screenshot</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -283,33 +285,30 @@ export function QuickAddDialog({ open, onOpenChange }: Props) {
             {ocrBusy ? (
               <>
                 <Spinner className="w-5 h-5" />
-                <p className="text-xs text-muted-foreground">Reading image…</p>
+                <p className="text-xs text-muted-foreground">Reading it…</p>
               </>
             ) : (
               <>
-                <p className="text-sm font-medium text-foreground">
-                  Click here and press Ctrl+V to paste a screenshot
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  or{" "}
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="text-primary hover:underline"
-                  >
-                    choose a file
-                  </button>
-                </p>
-                <p className="text-xs text-muted-foreground max-w-xs">
-                  Read on this device only - the image itself is never saved or
-                  uploaded, only the extracted text.
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 rounded-2xl text-base"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Choose screenshots
+                </Button>
+                <p className="text-sm text-muted-foreground max-w-xs">
+                  One transaction, or the whole list in your FNB app. The
+                  picture is read on this device and isn't kept.
                 </p>
               </>
             )}
             <input
               ref={fileInputRef}
               type="file"
+              aria-label="Screenshot"
               accept="image/*"
+              multiple
               className="hidden"
               onChange={handleFileChange}
               tabIndex={-1}

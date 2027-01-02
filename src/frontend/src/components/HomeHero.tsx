@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { shiftMonth } from "../lib/monthMath";
 import { computeDailyPace } from "../lib/pacing";
+import { currentMonth, monthSpan } from "../lib/payMonth";
 import type { MonthlySummary } from "../types";
 import { formatMoney, getMonthName } from "../types";
 
@@ -38,10 +39,9 @@ export function HomeHero({
   isLoading: boolean;
   onMonthChange: (year: number, month: number) => void;
 }) {
-  const now = new Date();
+  const now = currentMonth();
   // One month ahead, so next month's budgets can be checked before it starts.
-  const isLatest =
-    year * 12 + month >= now.getFullYear() * 12 + now.getMonth() + 2;
+  const isLatest = year * 12 + month >= now.year * 12 + now.month + 1;
   const go = (delta: number) => {
     const next = shiftMonth(year, month, delta);
     onMonthChange(next.year, next.month);
@@ -97,8 +97,13 @@ export function HomeHero({
         >
           <CaretLeftIcon weight="bold" className="w-5 h-5" />
         </button>
-        <p className="font-display text-lg font-semibold" aria-live="polite">
-          {getMonthName(month)} {year}
+        <p className="text-center md:text-left" aria-live="polite">
+          <span className="block font-display text-lg font-semibold">
+            {getMonthName(month)} {year}
+          </span>
+          <span className="block text-sm text-white/80 empty:hidden">
+            {monthSpan(year, month)}
+          </span>
         </p>
         <button
           type="button"

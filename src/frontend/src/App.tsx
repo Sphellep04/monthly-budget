@@ -1,6 +1,7 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
 import { DownloadSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Outlet,
   RouterProvider,
@@ -9,7 +10,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
-import { Suspense, lazy, useEffect } from "react";
+import { Fragment, Suspense, lazy, useEffect } from "react";
 import { toast } from "sonner";
 import { ErrorFallback } from "./components/ErrorFallback";
 import { Layout } from "./components/Layout";
@@ -22,9 +23,11 @@ import {
   useApplyRecurringIncome,
   useApplyRecurringTemplates,
   useFlushExpenseOutbox,
+  useUserSettings,
 } from "./hooks/useBudget";
 import { useInstallPrompt } from "./hooks/useInstallPrompt";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
+import { currentMonth, setMonthStart, useMonthStart } from "./lib/payMonth";
 
 const StatementPage = lazy(() =>
   import("./pages/StatementPage").then((m) => ({ default: m.StatementPage })),
@@ -103,11 +106,8 @@ function PageLoader() {
 
 /** Applies recurring templates for the current month on login; toasts on failure only */
 function RecurringTemplateApplier() {
-  const now = new Date();
-  const { isError } = useApplyRecurringTemplates(
-    now.getFullYear(),
-    now.getMonth() + 1,
-  );
+  const now = currentMonth();
+  const { isError } = useApplyRecurringTemplates(now.year, now.month);
   useEffect(() => {
     if (isError) {
       toast.error("Couldn't apply recurring expenses", {
@@ -120,11 +120,8 @@ function RecurringTemplateApplier() {
 
 /** Applies recurring income for the current month on login; toasts on failure only */
 function RecurringIncomeApplier() {
-  const now = new Date();
-  const { isError } = useApplyRecurringIncome(
-    now.getFullYear(),
-    now.getMonth() + 1,
-  );
+  const now = currentMonth();
+  const { isError } = useApplyRecurringIncome(now.year, now.month);
   useEffect(() => {
     if (isError) {
       toast.error("Couldn't apply recurring income", {
@@ -226,6 +223,39 @@ function StatusBarThemeSync() {
   return null;
 }
 
+/**
+ * Everything that depends on which month it is. Recurring items wait for the
+ * settings, as adding them to the wrong month would be saved; the pages start
+ * afresh when the month's first day changes.
+ */
+function SignedIn() {
+  const queryClient = useQueryClient();
+  const startDay = useMonthStart();
+  const { data: settings } = useUserSettings();
+  const saved = settings && (settings.monthStartDay ?? 1);
+  useEffect(() => {
+    if (saved != null && setMonthStart(saved)) {
+      queryClient.resetQueries({
+        predicate: (q) => q.queryKey[0] !== "user-settings",
+      });
+    }
+  }, [saved, queryClient]);
+
+  return (
+    <Fragment key={startDay}>
+      {saved === startDay && (
+        <>
+          <RecurringTemplateApplier />
+          <RecurringIncomeApplier />
+          <BillReminderNotifier />
+        </>
+      )}
+      <OfflineOutboxFlusher />
+      <Outlet />
+    </Fragment>
+  );
+}
+
 function AuthGuard() {
   const { isAuthenticated, isLoading } = useAuth();
 
@@ -249,11 +279,7 @@ function AuthGuard() {
       <StatusBarThemeSync />
       <OfflineBanner />
       <InstallBanner />
-      <RecurringTemplateApplier />
-      <RecurringIncomeApplier />
-      <BillReminderNotifier />
-      <OfflineOutboxFlusher />
-      <Outlet />
+      <SignedIn />
     </>
   );
 }

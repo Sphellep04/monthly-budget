@@ -27,6 +27,7 @@ import {
 import { toLocalISODate } from "../lib/localDate";
 import { shiftMonth } from "../lib/monthMath";
 import { isConnectionError } from "../lib/network";
+import { currentMonth, monthKey, setMonthStart } from "../lib/payMonth";
 import {
   type PlanStatus,
   type SavingsPlan,
@@ -119,9 +120,9 @@ export function useBudget(id: bigint) {
 export function useBudgetSummary(budgetId: bigint) {
   const budgetQuery = useBudget(budgetId);
   const budget = budgetQuery.data;
-  const now = new Date();
-  const year = budget ? Number(budget.year) : now.getFullYear();
-  const month = budget ? Number(budget.month) : now.getMonth() + 1;
+  const now = currentMonth();
+  const year = budget ? Number(budget.year) : now.year;
+  const month = budget ? Number(budget.month) : now.month;
   const summaryQuery = useMonthlySummary(year, month, { enabled: !!budget });
   const budgetSummary = summaryQuery.data?.budgets.find(
     (b) => b.budget.id === budgetId,
@@ -323,6 +324,8 @@ export interface StatementImport {
     category: string;
   }[];
   incomes: IncomeInput[];
+  /** Estimates typed in earlier, corrected to what was really paid. */
+  corrections: { id: bigint; input: IncomeInput }[];
   deposits: SavingsDeposit[];
 }
 
@@ -331,11 +334,16 @@ export function useImportStatement() {
   const queryClient = useQueryClient();
   const { actor } = useActorOrMock();
   return useMutation({
-    mutationFn: async ({ expenses, incomes, deposits }: StatementImport) => {
+    mutationFn: async ({
+      expenses,
+      incomes,
+      corrections,
+      deposits,
+    }: StatementImport) => {
       if (!actor) throw new Error("Actor not ready");
       const byMonth = new Map<string, StatementImport["expenses"]>();
       for (const e of expenses) {
-        const key = e.date.slice(0, 7);
+        const key = monthKey(e.date);
         byMonth.set(key, [...(byMonth.get(key) ?? []), e]);
       }
       const filed: ExpenseInput[] = [];
@@ -380,6 +388,7 @@ export function useImportStatement() {
       }
       // First, as these are safe to send again if the next step fails.
       await actor.addSavingsDeposits(deposits);
+      for (const c of corrections) await actor.updateIncome(c.id, c.input);
       await actor.importTransactions(filed, incomes);
     },
     // Even after a failure, so a retry sees what was already saved.
@@ -431,6 +440,7 @@ export function useAddExpense() {
         amountCents: expense.amountCents,
         notes: expense.notes,
         receiptUrl: expense.receiptUrl,
+        items: expense.items,
       };
       if (!navigator.onLine) {
         const tempId = makeTempExpenseId();
@@ -608,7 +618,8 @@ export function useUpdateExpense() {
       input,
     }: {
       id: bigint;
-      input: Pick<Expense, "budgetId" | "date" | "amountCents" | "notes">;
+      /** Leave the receipt or its items out to keep what's there. */
+      input: ExpenseInput;
     }) => {
       if (!actor) throw new Error("Actor not ready");
       const updated = await actor.updateExpense(id, input);
@@ -872,15 +883,15 @@ export function useApplyRecurringTemplates(year: number, month: number) {
 
 export function useMonthlyTrend(months: number) {
   const { actor, isFetching } = useActorOrMock();
-  const now = new Date();
+  const now = currentMonth();
   return useQuery<MonthlyTrendPoint[]>({
     queryKey: ["monthly-trend", months],
     queryFn: async () => {
       if (!actor) throw new Error("Actor not ready");
       const result = await actor.getMonthlyTrend(
         BigInt(months),
-        BigInt(now.getFullYear()),
-        BigInt(now.getMonth() + 1),
+        BigInt(now.year),
+        BigInt(now.month),
       );
       return result as unknown as MonthlyTrendPoint[];
     },
@@ -890,7 +901,7 @@ export function useMonthlyTrend(months: number) {
 
 export function useCategoryTrend(budgetId: bigint, months: number) {
   const { actor, isFetching } = useActorOrMock();
-  const now = new Date();
+  const now = currentMonth();
   return useQuery<CategoryTrendPoint[]>({
     queryKey: ["category-trend", budgetId.toString(), months],
     queryFn: async () => {
@@ -898,8 +909,8 @@ export function useCategoryTrend(budgetId: bigint, months: number) {
       const result = await actor.getCategoryTrend(
         budgetId,
         BigInt(months),
-        BigInt(now.getFullYear()),
-        BigInt(now.getMonth() + 1),
+        BigInt(now.year),
+        BigInt(now.month),
       );
       return result as unknown as CategoryTrendPoint[];
     },
@@ -1272,6 +1283,7 @@ export function useUserSettings() {
       return {
         alertThresholdPercent: Number(result.alertThresholdPercent),
         savingsFloorCents: BigInt(result.savingsFloorCents),
+        monthStartDay: result.monthStartDay,
       };
     },
     enabled: !!actor && !isFetching,
@@ -1279,11 +1291,35 @@ export function useUserSettings() {
   });
 }
 
+export function useUpdateMonthStart() {
+  const queryClient = useQueryClient();
+  const { actor } = useActorOrMock();
+  return useMutation({
+    mutationFn: async (day: number) => {
+      if (!actor) throw new Error("Actor not ready");
+      await actor.updateMonthStartDay(day);
+    },
+    onSuccess: async (_result, day) => {
+      // A refetch from just before could still bring back the old day.
+      await queryClient.cancelQueries({ queryKey: ["user-settings"] });
+      queryClient.setQueryData<UserSettings>(
+        ["user-settings"],
+        (old) => old && { ...old, monthStartDay: day },
+      );
+      setMonthStart(day);
+      // Every figure is worked out again for the new months.
+      return queryClient.resetQueries({
+        predicate: (q) => q.queryKey[0] !== "user-settings",
+      });
+    },
+  });
+}
+
 export function useUpdateUserSettings() {
   const queryClient = useQueryClient();
   const { actor } = useActorOrMock();
   return useMutation({
-    mutationFn: async (settings: UserSettings) => {
+    mutationFn: async (settings: Omit<UserSettings, "monthStartDay">) => {
       if (!actor) throw new Error("Actor not ready");
       return actor.updateUserSettings({
         alertThresholdPercent: settings.alertThresholdPercent,

@@ -93,9 +93,13 @@ export async function buildReportExcel(
       bold: true,
       color: { argb: WHITE },
     };
-    ws.getCell("B3").value = doc.filters.length
-      ? `${doc.period}, only ${doc.filters.join(", ")}`
-      : doc.period;
+    ws.getCell("B3").value = [
+      doc.period,
+      doc.span,
+      doc.filters.length > 0 && `only ${doc.filters.join(", ")}`,
+    ]
+      .filter(Boolean)
+      .join(", ");
     ws.getCell("B3").font = {
       name: FONT,
       size: 11,

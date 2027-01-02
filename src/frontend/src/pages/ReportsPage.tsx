@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Art, ArtTile } from "../components/Art";
 import { ExpenseEditDialog } from "../components/ExpenseEditDialog";
 import { QueryErrorState } from "../components/QueryErrorState";
+import { ItemsList } from "../components/ReceiptCapture";
 import {
   useAllBudgets,
   useGetExpensesInRange,
@@ -16,6 +17,13 @@ import {
 } from "../hooks/useBudget";
 import { CATEGORY_COLORS, artFor } from "../lib/categoryStyle";
 import { toLocalISODate } from "../lib/localDate";
+import {
+  countsFrom,
+  getMonthStart,
+  incomeWindow,
+  monthKey,
+  monthOf,
+} from "../lib/payMonth";
 import {
   type BudgetLine,
   type DateRange,
@@ -73,15 +81,18 @@ const bucketLabel = (key: string) =>
     ? formatDate(key, { month: "long", year: "numeric" })
     : formatDate(key, { weekday: "short", day: "numeric", month: "short" });
 
+const dateLabel = (range: DateRange) =>
+  `${fullDate(range.start)} to ${fullDate(range.end)}`;
+
 function rangeLabel(range: DateRange): string {
   const months = wholeMonths(range);
   const month = (iso: string) =>
-    formatDate(iso, { month: "long", year: "numeric" });
+    formatDate(monthKey(iso), { month: "long", year: "numeric" });
   if (months === 1) return month(range.start);
-  if (months === 12 && range.start.endsWith("-01-01"))
-    return range.start.slice(0, 4);
+  if (months === 12 && monthOf(range.start).month === 1)
+    return String(monthOf(range.start).year);
   if (months > 1) return `${month(range.start)} to ${month(range.end)}`;
-  return `${fullDate(range.start)} to ${fullDate(range.end)}`;
+  return dateLabel(range);
 }
 
 function changeText(current: bigint, previous: bigint, than: string) {
@@ -823,6 +834,7 @@ function ExpenseTable({
                       </>
                     )}
                   </p>
+                  <ItemsList items={e.items} />
                 </div>
                 <span className="text-base font-semibold text-foreground tabular-nums whitespace-nowrap">
                   {formatCents(e.amountCents)}
@@ -900,7 +912,11 @@ export function ReportsPage() {
     previousRange.end,
     isValid,
   );
-  const incomeQuery = useIncomeInRange(range.start, range.end, isValid);
+  const incomeQuery = useIncomeInRange(
+    isValid ? incomeWindow(range.start) : range.start,
+    range.end,
+    isValid,
+  );
   const budgetsQuery = useAllBudgets();
   const queries = [currentQuery, previousQuery, incomeQuery, budgetsQuery];
   const isLoading = queries.some((q) => q.isLoading);
@@ -947,7 +963,9 @@ export function ReportsPage() {
   );
   const listed = query
     ? selected.filter((e) =>
-        `${e.notes ?? ""} ${styleOf(e).name}`.toLowerCase().includes(query),
+        `${e.notes ?? ""} ${styleOf(e).name} ${e.items?.map((i) => i.name).join(" ") ?? ""}`
+          .toLowerCase()
+          .includes(query),
       )
     : selected;
 
@@ -964,10 +982,12 @@ export function ReportsPage() {
   const places = topPlaces(view("place"), 6);
 
   const total = sumCents(selected);
-  const income = (incomeQuery.data ?? []).reduce(
-    (sum, i) => sum + i.amountCents,
-    0n,
-  );
+  // Pay that came early counts in the month it's for.
+  const incomes = (incomeQuery.data ?? []).filter((i) => {
+    const from = wholeMonths(range) ? countsFrom(i) : i.date;
+    return from >= range.start && from <= range.end;
+  });
+  const income = incomes.reduce((sum, i) => sum + i.amountCents, 0n);
   const saved = income - sumCents(expenses);
   const than =
     preset === "custom"
@@ -1007,6 +1027,7 @@ export function ReportsPage() {
     try {
       const doc = buildReportDocument({
         period: rangeLabel(range),
+        span: getMonthStart() > 1 && wholeMonths(range) ? dateLabel(range) : "",
         range,
         filters: [
           filters.budget &&
@@ -1019,7 +1040,7 @@ export function ReportsPage() {
         perDayCents: perDay,
         change: filters.time ? "" : change,
         expenses: selected,
-        incomes: incomeQuery.data ?? [],
+        incomes,
         budgets,
         keyById,
         colorOf,
@@ -1066,6 +1087,11 @@ export function ReportsPage() {
             <p className="text-base text-muted-foreground">
               {isValid ? rangeLabel(range) : "Choose two dates"}
             </p>
+            {isValid && getMonthStart() > 1 && wholeMonths(range) > 0 && (
+              <p className="text-sm text-muted-foreground">
+                {dateLabel(range)}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex gap-2 shrink-0">
@@ -1389,7 +1415,7 @@ export function ReportsPage() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search notes or budgets"
+                placeholder="Search notes, budgets or items"
                 aria-label="Search expenses"
                 className="text-base h-11 mb-3"
               />

@@ -44,6 +44,8 @@ export interface Statement {
   lines: StatementLine[];
   /** True when the opening balance plus every line gives the closing balance. */
   addsUp: boolean;
+  /** True for a screenshot, where there's no balance to check against. */
+  fromPicture?: boolean;
 }
 
 export class StatementError extends Error {}
@@ -145,7 +147,10 @@ export function describe(
   const phone = text.match(/\b264\d{9}\b/)?.[0];
 
   // Money moving between your own accounts is neither spending nor income.
-  if (/\btransfer (to|from)\b/i.test(text)) {
+  if (
+    /\btransfer (to|from)\b/i.test(text) ||
+    (direction === "out" && /\bint(erest)? paid to\b/i.test(text))
+  ) {
     return { kind: "transfer", label: text.replace(/^fnb (app|ob)\s+/i, "") };
   }
 
@@ -164,7 +169,12 @@ export function describe(
   }
 
   // FNB draws the names of its own fees as pictures, so they arrive empty.
-  if (!text || /^#|\b(fees?|transaction duty|charges?)\b/i.test(text)) {
+  if (
+    !text ||
+    /^#|\b(fees?|transaction duty|charges?|penalty interest|tax on interest)\b/i.test(
+      text,
+    )
+  ) {
     return { kind: "fee", label: text.replace(/^#/, "") || "Bank fee" };
   }
   if (/^airtime/i.test(text)) {

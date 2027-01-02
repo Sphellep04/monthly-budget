@@ -27,6 +27,7 @@ import {
   useMonthlyTrend,
 } from "../hooks/useBudget";
 import { CATEGORY_COLORS } from "../lib/categoryStyle";
+import { currentMonth, dateOfDay, daysInMonth } from "../lib/payMonth";
 import { formatCents, formatMoney, getMonthName } from "../types";
 
 /* ─── Helpers ─── */
@@ -647,12 +648,12 @@ function DailySpendingChart({ year, month }: { year: number; month: number }) {
     return <Skeleton className="h-[260px] w-full rounded-xl" />;
   }
 
-  const daysInMonth = new Date(year, month, 0).getDate();
+  const days = daysInMonth(year, month);
   const spendMap = new Map(
     (daily ?? []).map((p) => [Number(p.day), Number(p.amountCents) / 100]),
   );
 
-  const chartData = Array.from({ length: daysInMonth }, (_, i) => ({
+  const chartData = Array.from({ length: days }, (_, i) => ({
     day: i + 1,
     spent: spendMap.get(i + 1) ?? 0,
   }));
@@ -697,7 +698,9 @@ function DailySpendingChart({ year, month }: { year: number; month: number }) {
           axisLine={false}
           dy={6}
           tickFormatter={(v: number) =>
-            v % 5 === 1 || v === daysInMonth ? String(v) : ""
+            v % 5 === 1 || v === days
+              ? String(dateOfDay(year, month, v).getDate())
+              : ""
           }
         />
         <YAxis
@@ -710,7 +713,12 @@ function DailySpendingChart({ year, month }: { year: number; month: number }) {
         <Tooltip
           content={
             <CustomTooltip
-              labelFormatter={(label) => `Day ${label}`}
+              labelFormatter={(label) =>
+                dateOfDay(year, month, Number(label)).toLocaleDateString(
+                  "en-GB",
+                  { day: "numeric", month: "long" },
+                )
+              }
               valueFormatter={(v) => `N$${v.toFixed(2)}`}
             />
           }
@@ -740,13 +748,13 @@ function DailySpendingChart({ year, month }: { year: number; month: number }) {
 
 /* ─── Main ChartsPage ─── */
 export function ChartsPage() {
-  const now = new Date();
-  const [selectedYear, setSelectedYear] = useState(now.getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(now.getMonth() + 1);
+  const now = currentMonth();
+  const [selectedYear, setSelectedYear] = useState(now.year);
+  const [selectedMonth, setSelectedMonth] = useState(now.month);
 
   const { summaries, isLoading: budgetsLoading } = useBudgets(
-    now.getFullYear(),
-    now.getMonth() + 1,
+    now.year,
+    now.month,
   );
 
   return (

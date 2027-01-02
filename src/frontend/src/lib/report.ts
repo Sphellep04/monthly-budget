@@ -1,5 +1,7 @@
 import type { Budget, Expense } from "../types";
 import { toLocalISODate } from "./localDate";
+import { shiftMonth } from "./monthMath";
+import { monthKey, monthOf, monthRange } from "./payMonth";
 
 export type PeriodPreset = "month" | "quarter" | "year" | "custom";
 
@@ -31,34 +33,31 @@ export function presetRange(
   today: Date,
   offset = 0,
 ): DateRange {
-  const y = today.getFullYear();
-  const m = today.getMonth();
-  const [from, to] =
-    preset === "month"
-      ? [new Date(y, m + offset, 1), new Date(y, m + offset + 1, 0)]
-      : preset === "quarter"
-        ? // The last three months, including this one.
-          [
-            new Date(y, m - 2 + offset * 3, 1),
-            new Date(y, m + 1 + offset * 3, 0),
-          ]
-        : [new Date(y + offset, 0, 1), new Date(y + offset, 11, 31)];
-  return { start: toLocalISODate(from), end: toLocalISODate(to) };
+  const now = monthOf(today);
+  if (preset === "year") {
+    const year = now.year + offset;
+    return { start: monthRange(year, 1).start, end: monthRange(year, 12).end };
+  }
+  // Three months means the last three, including this one.
+  const count = preset === "quarter" ? 3 : 1;
+  const last = shiftMonth(now.year, now.month, offset * count);
+  const first = shiftMonth(last.year, last.month, 1 - count);
+  return {
+    start: monthRange(first.year, first.month).start,
+    end: monthRange(last.year, last.month).end,
+  };
 }
 
-/** How many whole calendar months a range covers, or 0 if it isn't whole months. */
+/** How many whole months a range covers, or 0 if it isn't whole months. */
 export function wholeMonths({ start, end }: DateRange): number {
-  const from = parse(start);
-  const to = parse(end);
-  const endsMonth =
-    to.getDate() === new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate();
-  if (from.getDate() !== 1 || !endsMonth) return 0;
-  return (
-    (to.getFullYear() - from.getFullYear()) * 12 +
-    to.getMonth() -
-    from.getMonth() +
-    1
-  );
+  const from = monthOf(start);
+  const to = monthOf(end);
+  if (
+    monthRange(from.year, from.month).start !== start ||
+    monthRange(to.year, to.month).end !== end
+  )
+    return 0;
+  return (to.year - from.year) * 12 + to.month - from.month + 1;
 }
 
 /**
@@ -75,9 +74,10 @@ export function comparison(
   const current = inProgress ? { start: range.start, end: now } : range;
 
   const months = wholeMonths(range);
-  const from = parse(range.start);
+  const from = monthOf(range.start);
+  const before = shiftMonth(from.year, from.month, -months);
   const previousStart = months
-    ? toLocalISODate(new Date(from.getFullYear(), from.getMonth() - months, 1))
+    ? monthRange(before.year, before.month).start
     : addDays(range.start, -daysInclusive(range));
   const previousEnd = addDays(range.start, -1);
   if (!inProgress) {
@@ -109,7 +109,7 @@ export interface TimeBucket {
 const MAX_DAILY = 62;
 
 export function bucketKey(date: string, range: DateRange): string {
-  return daysInclusive(range) <= MAX_DAILY ? date : date.slice(0, 7);
+  return daysInclusive(range) <= MAX_DAILY ? date : monthKey(date);
 }
 
 /** One entry per day (or per month for long ranges), including empty ones. */
@@ -182,7 +182,7 @@ export function spendingByBudget(
   if (wholeMonths(range) > 0) {
     for (const b of budgets) {
       const month = `${b.year}-${String(b.month).padStart(2, "0")}`;
-      if (month < range.start.slice(0, 7) || month > range.end.slice(0, 7))
+      if (month < monthKey(range.start) || month > monthKey(range.end))
         continue;
       const l = line(b.name);
       // A zero limit means none was set, not "spend nothing".
@@ -315,14 +315,16 @@ export function budgetByMonth(
   keyById: Map<bigint, string>,
 ): { months: string[]; cells: Map<string, bigint> } {
   const months: string[] = [];
-  const cursor = parse(`${range.start.slice(0, 7)}-01`);
-  while (toLocalISODate(cursor).slice(0, 7) <= range.end.slice(0, 7)) {
-    months.push(toLocalISODate(cursor).slice(0, 7));
-    cursor.setMonth(cursor.getMonth() + 1);
+  const last = monthKey(range.end);
+  let { year, month } = monthOf(range.start);
+  for (let key = monthKey(range.start); key <= last; ) {
+    months.push(key);
+    ({ year, month } = shiftMonth(year, month, 1));
+    key = `${year}-${String(month).padStart(2, "0")}`;
   }
   const cells = new Map<string, bigint>();
   for (const e of expenses) {
-    const key = `${keyById.get(e.budgetId) ?? "unknown"}|${e.date.slice(0, 7)}`;
+    const key = `${keyById.get(e.budgetId) ?? "unknown"}|${monthKey(e.date)}`;
     cells.set(key, (cells.get(key) ?? 0n) + e.amountCents);
   }
   return { months, cells };

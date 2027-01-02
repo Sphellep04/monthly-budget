@@ -2,16 +2,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useMemo, useState } from "react";
 import { useGetExpensesInRange } from "../hooks/useBudget";
 import { artFor } from "../lib/categoryStyle";
+import { monthRange } from "../lib/payMonth";
 import type { BudgetSummary, Expense } from "../types";
 import { UNPLANNED_CATEGORY, formatCents } from "../types";
 import { ArtTile } from "./Art";
 import { ExpenseEditDialog } from "./ExpenseEditDialog";
 
 const VISIBLE_COUNT = 6;
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
 
 function formatRelativeDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -34,13 +31,8 @@ export function RecentTransactions({
   month: number;
   budgets: BudgetSummary[];
 }) {
-  const startDate = `${year}-${pad2(month)}-01`;
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const endDate = `${year}-${pad2(month)}-${pad2(daysInMonth)}`;
-  const { data: expenses, isLoading } = useGetExpensesInRange(
-    startDate,
-    endDate,
-  );
+  const { start, end } = monthRange(year, month);
+  const { data: expenses, isLoading } = useGetExpensesInRange(start, end);
 
   const [editing, setEditing] = useState<Expense | null>(null);
   const budgetById = useMemo(

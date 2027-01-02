@@ -25,6 +25,7 @@ import {
 } from "../hooks/useBudget";
 import { downloadCsv } from "../lib/csvExport";
 import { toLocalISODate } from "../lib/localDate";
+import { currentMonth, dueDate, monthRange } from "../lib/payMonth";
 import { recurringAppliesInMonth } from "../lib/recurring";
 import type { BillPayment, BillStatus, RecurringTemplate } from "../types";
 import { formatCents, formatMoney, getMonthName } from "../types";
@@ -50,22 +51,15 @@ function getBillStatus(
   month: number,
 ): BillStatus {
   if (payment?.paidDate != null) return "paid";
-  const today = new Date();
-  const todayYear = today.getFullYear();
-  const todayMonth = today.getMonth() + 1;
-  const todayDay = today.getDate();
+  const due = dueDate(year, month, dueDay);
+  const soon = new Date();
+  const today = toLocalISODate(soon);
+  soon.setDate(soon.getDate() + 7);
 
-  // Past month - no payment = overdue
-  if (year < todayYear || (year === todayYear && month < todayMonth))
-    return "overdue";
-  // Future month - upcoming
-  if (year > todayYear || (year === todayYear && month > todayMonth))
-    return "upcoming";
-
-  // Current month
-  if (dueDay < todayDay) return "overdue";
-  if (dueDay <= todayDay + 7) return "due-soon";
-  return "upcoming";
+  if (due < today) return "overdue";
+  // A month that hasn't started yet is only being planned.
+  if (monthRange(year, month).start > today) return "upcoming";
+  return due <= toLocalISODate(soon) ? "due-soon" : "upcoming";
 }
 
 const STATUS_CONFIG: Record<BillStatus, { label: string; badgeClass: string }> =
@@ -323,9 +317,9 @@ function BillCard({ bill, onMarkPaid, onUnmarkPaid }: BillCardProps) {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function BillsPage() {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const now = currentMonth();
+  const [year, setYear] = useState(now.year);
+  const [month, setMonth] = useState(now.month);
   const [activeFilter, setActiveFilter] = useState<FilterTab>("all");
   const [markPaidBill, setMarkPaidBill] = useState<BillItem | null>(null);
   const deleteBillPayment = useDeleteBillPayment();
@@ -372,7 +366,9 @@ export function BillsPage() {
               template.anchorMonth != null
                 ? Number(template.anchorMonth)
                 : null,
-              month,
+              Number(
+                dueDate(year, month, Number(template.dayOfMonth)).slice(5, 7),
+              ),
             ),
           )
           .map((template) => ({
@@ -381,7 +377,7 @@ export function BillsPage() {
             budgetCategory: budget.category,
           })),
       ),
-    [budgets, templatesByBudget, month],
+    [budgets, templatesByBudget, year, month],
   );
 
   const isLoading = budgetsLoading || paymentsLoading || templatesLoading;
@@ -414,7 +410,9 @@ export function BillsPage() {
         };
         const statusDiff = order[a.status] - order[b.status];
         if (statusDiff !== 0) return statusDiff;
-        return Number(a.template.dayOfMonth) - Number(b.template.dayOfMonth);
+        const due = (x: BillItem) =>
+          dueDate(year, month, Number(x.template.dayOfMonth));
+        return due(a).localeCompare(due(b));
       });
   }, [allTemplates, payments, year, month]);
 

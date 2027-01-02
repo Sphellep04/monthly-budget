@@ -20,6 +20,14 @@ import {
 } from "../lib/coach";
 import { toLocalISODate } from "../lib/localDate";
 import { shiftMonth } from "../lib/monthMath";
+import {
+  countsFrom,
+  currentMonth,
+  dayReached,
+  incomeWindow,
+  isInMonth,
+  monthRange,
+} from "../lib/payMonth";
 import { formatMoney, getMonthName } from "../types";
 import { Art, ArtTile } from "./Art";
 import { QueryErrorState } from "./QueryErrorState";
@@ -49,25 +57,23 @@ export function FindingRow({ finding }: { finding: Finding }) {
   );
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 /** What the month's numbers say, and limits to try next. */
 export function MonthReview({ year, month }: { year: number; month: number }) {
-  const now = new Date();
+  const now = currentMonth();
   const from = shiftMonth(year, month, -3);
-  const start = `${from.year}-${pad(from.month)}-01`;
-  const end = `${year}-${pad(month)}-${pad(new Date(year, month, 0).getDate())}`;
+  const { start } = monthRange(from.year, from.month);
+  const { end } = monthRange(year, month);
   const expenses = useGetExpensesInRange(start, end);
-  const income = useIncomeInRange(start, end);
+  const income = useIncomeInRange(incomeWindow(start), end);
   const allBudgets = useAllBudgets();
   const savePercent = useSavingsPlan().plan?.savePercent ?? 0;
   const applyLimits = useApplySuggestedLimits();
 
   // Late in the month, plan the next one; otherwise the one we're in.
   const target = shiftMonth(
-    now.getFullYear(),
-    now.getMonth() + 1,
-    now.getDate() >= 20 ? 1 : 0,
+    now.year,
+    now.month,
+    (dayReached(now.year, now.month) ?? 1) >= 20 ? 1 : 0,
   );
   const targetBudgets = useListBudgets(target.year, target.month);
 
@@ -76,7 +82,7 @@ export function MonthReview({ year, month }: { year: number; month: number }) {
     const budgets = new Map(allBudgets.data.map((b) => [b.id.toString(), b]));
     const inMonth = (y: number, m: number): CoachExpense[] =>
       expenses.data
-        .filter((e) => e.date.startsWith(`${y}-${pad(m)}`))
+        .filter((e) => isInMonth(e.date, y, m))
         .map((e) => {
           const budget = budgets.get(e.budgetId.toString());
           return {
@@ -98,24 +104,21 @@ export function MonthReview({ year, month }: { year: number; month: number }) {
       today,
       expenses: months[0].expenses,
       earlier: months.slice(1).map((m) => m.expenses),
-      incomes: income.data.filter((i) =>
-        i.date.startsWith(`${year}-${pad(month)}`),
-      ),
+      incomes: income.data.filter((i) => isInMonth(countsFrom(i), year, month)),
       budgets: allBudgets.data.filter(
         (b) => Number(b.year) === year && Number(b.month) === month,
       ),
     });
     // Only finished months say what a whole month costs.
     const finished = months.filter(
-      (m) =>
-        m.expenses.length > 0 && !today.startsWith(`${m.year}-${pad(m.month)}`),
+      (m) => m.expenses.length > 0 && !isInMonth(today, m.year, m.month),
     );
     const monthlyIncome =
       finished.reduce(
         (sum, m) =>
           sum +
           income.data
-            .filter((i) => i.date.startsWith(`${m.year}-${pad(m.month)}`))
+            .filter((i) => isInMonth(countsFrom(i), m.year, m.month))
             .reduce((s, i) => s + Number(i.amountCents), 0),
         0,
       ) / Math.max(finished.length, 1);

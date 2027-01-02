@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useCategoryBreakdown } from "../hooks/useBudget";
 import { computeTrendingCategory } from "../lib/insights";
-import { dayReached, shiftMonth } from "../lib/monthMath";
+import { shiftMonth } from "../lib/monthMath";
+import { dayReached } from "../lib/payMonth";
 
 /**
  * Surfaces the single most notable spending-pattern change for the viewed

@@ -1,3 +1,5 @@
+import { dayReached, daysInMonth } from "./payMonth";
+
 export interface DailyPace {
   daysLeft: number;
   perDayCents: number;
@@ -15,13 +17,11 @@ export function computeDailyPace(
   remainingCents: number,
   today: Date = new Date(),
 ): DailyPace | null {
-  const isCurrentMonth =
-    today.getFullYear() === year && today.getMonth() + 1 === month;
-  if (!isCurrentMonth) return null;
+  const reached = dayReached(year, month, today);
+  if (!reached) return null;
 
-  const daysInMonth = new Date(year, month, 0).getDate();
   // Inclusive of today: "18 days left" means today plus 17 more.
-  const daysLeft = daysInMonth - today.getDate() + 1;
+  const daysLeft = daysInMonth(year, month) - reached + 1;
   const perDayCents = Math.max(remainingCents, 0) / daysLeft;
 
   return { daysLeft, perDayCents };

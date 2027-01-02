@@ -17,19 +17,38 @@ import {
 } from "@/components/ui/select";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAuth } from "../hooks/useAuth";
 import {
   useAllBudgets,
   useListBudgets,
   useUpdateExpense,
 } from "../hooks/useBudget";
+import { monthOf } from "../lib/payMonth";
 import type { Expense } from "../types";
 import { getMonthName } from "../types";
+import {
+  ItemsEditor,
+  type Receipt,
+  ReceiptCapture,
+  finishedItems,
+  uploadReceipt,
+} from "./ReceiptCapture";
 
 /** Render with the expense's id as `key`, so each one opens with its own values. */
 export function ExpenseEditDialog({
   expense,
+  newReceipt = null,
   onClose,
-}: { expense: Expense; onClose: () => void }) {
+}: {
+  expense: Expense;
+  /** A receipt that was just read and turned out to be for this one. */
+  newReceipt?: Receipt | null;
+  onClose: () => void;
+}) {
+  const { userId } = useAuth();
+  const [receipt, setReceipt] = useState(newReceipt);
+  const [items, setItems] = useState(expense.items ?? []);
+  const [saving, setSaving] = useState(false);
   const [amountStr, setAmountStr] = useState(
     (Number(expense.amountCents) / 100).toFixed(2),
   );
@@ -39,7 +58,8 @@ export function ExpenseEditDialog({
   const [error, setError] = useState("");
   const update = useUpdateExpense();
 
-  const [year, month] = (date || expense.date).split("-").map(Number);
+  const cents = Math.round((Number.parseFloat(amountStr) || 0) * 100);
+  const { year, month } = monthOf(date || expense.date);
   const { data: options = [], isLoading } = useListBudgets(year, month);
   const { data: all = [] } = useAllBudgets();
   // Each month has its own row per budget, so a date in another month needs
@@ -70,7 +90,12 @@ export function ExpenseEditDialog({
       );
       return;
     }
+    setSaving(true);
     try {
+      const receiptUrl =
+        receipt && userId
+          ? await uploadReceipt(userId, receipt.file)
+          : undefined;
       await update.mutateAsync({
         id: expense.id,
         input: {
@@ -78,6 +103,12 @@ export function ExpenseEditDialog({
           date,
           amountCents: BigInt(Math.round(amount * 100)),
           notes: notes.trim() || undefined,
+          receiptUrl,
+          items: receipt
+            ? finishedItems(receipt.items)
+            : expense.receiptUrl
+              ? finishedItems(items)
+              : undefined,
         },
       });
       toast.success("Expense updated");
@@ -86,12 +117,14 @@ export function ExpenseEditDialog({
       toast.error("Couldn't save the changes", {
         description: "Check your connection and try again.",
       });
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-display text-xl font-bold">
             Edit expense
@@ -171,6 +204,31 @@ export function ExpenseEditDialog({
               className="h-11 text-base"
             />
           </div>
+          <div className="space-y-3">
+            {expense.receiptUrl && (
+              <a
+                href={expense.receiptUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center text-base font-medium text-primary underline underline-offset-4"
+              >
+                Open the receipt
+              </a>
+            )}
+            {expense.receiptUrl ? (
+              <ItemsEditor
+                items={items}
+                totalCents={cents}
+                onChange={setItems}
+              />
+            ) : (
+              <ReceiptCapture
+                receipt={receipt}
+                totalCents={cents}
+                onChange={setReceipt}
+              />
+            )}
+          </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -185,8 +243,8 @@ export function ExpenseEditDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" className="h-11" disabled={update.isPending}>
-              {update.isPending ? "Saving…" : "Save changes"}
+            <Button type="submit" className="h-11" disabled={saving}>
+              {saving ? "Saving…" : "Save changes"}
             </Button>
           </div>
         </form>

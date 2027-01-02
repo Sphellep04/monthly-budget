@@ -14,7 +14,7 @@ import {
 } from "../hooks/useBudget";
 import type { Insight } from "../lib/insights";
 import { computeInsights } from "../lib/insights";
-import { dayReached } from "../lib/monthMath";
+import { currentMonth, dayReached } from "../lib/payMonth";
 import { getMonthName } from "../types";
 
 // ─── Colour maps ──────────────────────────────────────────────────────────────
@@ -100,14 +100,13 @@ function InsightsLoader() {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function InsightsPage() {
-  const now = new Date();
+  const now = currentMonth();
   const trend12 = useMonthlyTrend(12);
   const [picked, setPicked] = useState<{ year: number; month: number }>();
   // Opens on the latest month that has any spending in it.
   const latest = trend12.data?.filter((p) => p.totalSpentCents > 0n).at(-1);
-  const currYear = picked?.year ?? Number(latest?.year ?? now.getFullYear());
-  const currMonth =
-    picked?.month ?? Number(latest?.month ?? now.getMonth() + 1);
+  const currYear = picked?.year ?? Number(latest?.year ?? now.year);
+  const currMonth = picked?.month ?? Number(latest?.month ?? now.month);
   const prevMonth = currMonth === 1 ? 12 : currMonth - 1;
   const prevYear = currMonth === 1 ? currYear - 1 : currYear;
   const prevPrevMonth = prevMonth === 1 ? 12 : prevMonth - 1;
