@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { PencilSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
+import { toast } from "sonner";
 import { Art, ArtTile } from "../components/Art";
 import { ExpenseEditDialog } from "../components/ExpenseEditDialog";
 import { QueryErrorState } from "../components/QueryErrorState";
@@ -14,7 +15,7 @@ import {
   useIncomeInRange,
 } from "../hooks/useBudget";
 import { CATEGORY_COLORS, artFor } from "../lib/categoryStyle";
-import { downloadCsv } from "../lib/csvExport";
+import { toLocalISODate } from "../lib/localDate";
 import {
   type BudgetLine,
   type DateRange,
@@ -38,6 +39,8 @@ import {
   topPlaces,
   wholeMonths,
 } from "../lib/report";
+import { buildReportDocument, reportFileName } from "../lib/reportDocument";
+import { saveFile } from "../lib/saveFile";
 import type { Expense } from "../types";
 import { formatCents, formatMoney } from "../types";
 
@@ -88,25 +91,30 @@ function changeText(current: bigint, previous: bigint, than: string) {
   return `${Math.abs(change)}% ${change > 0 ? "more" : "less"} than ${than}`;
 }
 
+function readAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 // ── Pieces ────────────────────────────────────────────────────────────────────
 
 function Panel({
   title,
   className,
-  splittable,
   children,
 }: {
   title: string;
   className?: string;
-  /** May run over several printed pages. */
-  splittable?: boolean;
   children: ReactNode;
 }) {
   return (
     <section
       className={cn(
         "min-w-0 rounded-3xl border border-border bg-card p-4 md:p-5",
-        !splittable && "break-inside-avoid",
         className,
       )}
     >
@@ -133,7 +141,7 @@ function Kpi({
 }) {
   return (
     <div
-      className="min-w-0 rounded-3xl p-4 break-inside-avoid"
+      className="min-w-0 rounded-3xl p-4"
       style={{ backgroundColor: `${color}1A` }}
     >
       <p className="text-sm text-foreground/80">{label}</p>
@@ -759,7 +767,7 @@ function ExpenseTable({
 
   return (
     <div>
-      <div className="flex gap-2 mb-1 print:hidden">
+      <div className="flex gap-2 mb-1">
         {(["date", "amount"] as const).map((key) => (
           <button
             key={key}
@@ -783,9 +791,8 @@ function ExpenseTable({
           return (
             <li
               key={e.id.toString()}
-              // The rest stay out of sight until asked for, but always print.
               className={cn(
-                "items-center gap-3.5 break-inside-avoid print:flex",
+                "items-center gap-3.5",
                 i < visible ? "flex" : "hidden",
               )}
             >
@@ -824,7 +831,7 @@ function ExpenseTable({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-10 -mr-2 rounded-full text-muted-foreground print:hidden"
+                    className="size-10 -mr-2 rounded-full text-muted-foreground"
                     aria-label={`Edit ${e.notes?.trim() || name}`}
                     onClick={() => setEditing(e)}
                   >
@@ -846,7 +853,7 @@ function ExpenseTable({
       {sorted.length > visible && (
         <Button
           variant="outline"
-          className="w-full h-11 mt-3 print:hidden"
+          className="w-full h-11 mt-3"
           onClick={() => setVisible((v) => v + 100)}
         >
           Show more ({sorted.length - visible} left)
@@ -865,6 +872,7 @@ export function ReportsPage() {
   const [custom, setCustom] = useState(() => presetRange("month", today));
   const [filters, setFilters] = useState<ReportFilters>(NO_FILTERS);
   const [search, setSearch] = useState("");
+  const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
   const query = useDeferredValue(search.trim().toLowerCase());
   const filterBy = (change: Partial<ReportFilters>) =>
     setFilters((f) => ({ ...f, ...change }));
@@ -976,6 +984,10 @@ export function ReportsPage() {
     sumCents(inRange(previous, compare.previous)),
     than,
   );
+  const perDay = Math.round(
+    Number(sumCents(inRange(selected, compare.current))) /
+      daysInclusive(compare.current),
+  );
   const biggest = selected.reduce<Expense | null>(
     (m, e) => (!m || e.amountCents > m.amountCents ? e : m),
     null,
@@ -990,19 +1002,53 @@ export function ReportsPage() {
     filterBy({ time: null });
   }
 
-  function handleExport() {
-    downloadCsv(
-      `budgetwise-${range.start}-to-${range.end}.csv`,
-      ["Date", "Budget", "Amount (N$)", "Notes"],
-      [...listed]
-        .sort((a, b) => a.date.localeCompare(b.date))
-        .map((e) => [
-          e.date,
-          styleOf(e).name,
-          (Number(e.amountCents) / 100).toFixed(2),
-          e.notes ?? "",
-        ]),
-    );
+  async function handleExport(kind: "pdf" | "xlsx") {
+    setExporting(kind);
+    try {
+      const doc = buildReportDocument({
+        period: rangeLabel(range),
+        range,
+        filters: [
+          filters.budget &&
+            (allLines.find((l) => l.key === filters.budget)?.name ?? "Unknown"),
+          filters.time && bucketLabel(filters.time),
+          filters.weekday != null && `${WEEKDAYS[filters.weekday]}s`,
+          filters.place,
+        ].filter((f): f is string => !!f),
+        madeOn: fullDate(toLocalISODate(today)),
+        perDayCents: perDay,
+        change: filters.time ? "" : change,
+        expenses: selected,
+        incomes: incomeQuery.data ?? [],
+        budgets,
+        keyById,
+        colorOf,
+      });
+      // The pictures are a nicety: without them the file is still complete.
+      const art = await fetch(
+        kind === "pdf" ? "/export/header.jpg" : "/export/logo.png",
+      )
+        .then((r) => (r.ok ? r.blob() : null))
+        .catch(() => null);
+      const blob =
+        kind === "pdf"
+          ? (await import("../lib/reportPdf")).buildReportPdf(
+              doc,
+              art && (await readAsDataUrl(art)),
+            )
+          : await (await import("../lib/reportExcel")).buildReportExcel(
+              doc,
+              art && (await art.arrayBuffer()),
+            );
+      await saveFile(blob, reportFileName(doc, kind));
+    } catch (e) {
+      console.error(e);
+      toast.error("Couldn't make the file", {
+        description: "Check your connection and try again.",
+      });
+    } finally {
+      setExporting(null);
+    }
   }
 
   return (
@@ -1022,28 +1068,29 @@ export function ReportsPage() {
             </p>
           </div>
         </div>
-        <div className="flex gap-2 shrink-0 print:hidden">
-          <Button
-            variant="outline"
-            className="h-11 px-3"
-            onClick={handleExport}
-            disabled={listed.length === 0}
-          >
-            CSV
-          </Button>
-          <Button
-            variant="outline"
-            className="h-11 px-3"
-            onClick={() => window.print()}
-            disabled={expenses.length === 0}
-          >
-            Print
-          </Button>
+        <div className="flex gap-2 shrink-0">
+          {(["pdf", "xlsx"] as const).map((kind) => (
+            <Button
+              key={kind}
+              variant="outline"
+              className="h-11 px-3"
+              onClick={() => handleExport(kind)}
+              disabled={
+                !isValid || isStale || !!exporting || selected.length === 0
+              }
+            >
+              {exporting === kind
+                ? "Making…"
+                : kind === "pdf"
+                  ? "PDF"
+                  : "Excel"}
+            </Button>
+          ))}
         </div>
       </div>
 
       {/* Period */}
-      <div className="flex flex-col md:flex-row md:items-center gap-3 print:hidden">
+      <div className="flex flex-col md:flex-row md:items-center gap-3">
         <div className="grid grid-cols-4 gap-1 rounded-full bg-muted p-1 md:w-[26rem]">
           {PRESETS.map((p) => (
             <button
@@ -1177,7 +1224,7 @@ export function ReportsPage() {
                 </button>
               </>
             ) : (
-              <p className="text-base text-muted-foreground print:hidden">
+              <p className="text-base text-muted-foreground">
                 Tap anything in a chart to filter the whole report.
               </p>
             )}
@@ -1205,12 +1252,7 @@ export function ReportsPage() {
             />
             <Kpi
               label="A day, on average"
-              value={formatMoney(
-                Math.round(
-                  Number(sumCents(inRange(selected, compare.current))) /
-                    daysInclusive(compare.current),
-                ),
-              )}
+              value={formatMoney(perDay)}
               sub={`${selected.length} expense${selected.length !== 1 ? "s" : ""}`}
               color="#2F6FDE"
             />
@@ -1342,14 +1384,14 @@ export function ReportsPage() {
               </Panel>
             )}
 
-            <Panel title="Expenses" className="lg:col-span-12" splittable>
+            <Panel title="Expenses" className="lg:col-span-12">
               <Input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search notes or budgets"
                 aria-label="Search expenses"
-                className="text-base h-11 mb-3 print:hidden"
+                className="text-base h-11 mb-3"
               />
               {query && (
                 <p className="text-base text-muted-foreground mb-3">

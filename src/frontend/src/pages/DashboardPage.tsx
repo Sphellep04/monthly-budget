@@ -52,102 +52,6 @@ function EmptyState() {
   );
 }
 
-function ExportCsvButton({
-  year,
-  month,
-  summary,
-}: {
-  year: number;
-  month: number;
-  summary: ReturnType<typeof useMonthlySummary>["data"];
-}) {
-  const [isExporting, setIsExporting] = useState(false);
-  const { actor } = useActorOrMock();
-
-  const handleExport = async () => {
-    if (!summary || !actor) return;
-    setIsExporting(true);
-    try {
-      const monthName = getMonthName(month).toLowerCase();
-      const filename = `budget-${monthName}-${year}.csv`;
-      const lines: string[] = [];
-
-      lines.push("=== BUDGET SUMMARY ===");
-      lines.push(
-        "Category,Budget Limit (N$),Amount Spent (N$),Remaining (N$),% Used",
-      );
-      for (const bs of summary.budgets) {
-        const limit = Number(bs.budget.limitCents + bs.rolloverCents) / 100;
-        const spent = Number(bs.totalSpentCents) / 100;
-        const remaining = Number(bs.remainingCents) / 100;
-        const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
-        lines.push(
-          `"${bs.budget.name}",${limit.toFixed(2)},${spent.toFixed(2)},${remaining.toFixed(2)},${pct}%`,
-        );
-      }
-      const totalLimit = Number(summary.totalBudgetCents) / 100;
-      const totalSpent = Number(summary.totalSpentCents) / 100;
-      const totalPct =
-        totalLimit > 0 ? Math.round((totalSpent / totalLimit) * 100) : 0;
-      lines.push(
-        `"TOTAL",${totalLimit.toFixed(2)},${totalSpent.toFixed(2)},${(totalLimit - totalSpent).toFixed(2)},${totalPct}%`,
-      );
-      lines.push("");
-      lines.push("=== DETAILED EXPENSES ===");
-      lines.push("Date,Category,Amount (N$),Notes");
-
-      const monthPad = String(month).padStart(2, "0");
-      const monthPrefix = `${year}-${monthPad}`;
-
-      for (const bs of summary.budgets) {
-        const rawExpenses = await actor.listExpenses(bs.budget.id);
-        const expenses = (rawExpenses as unknown as Expense[]).filter((e) =>
-          e.date.startsWith(monthPrefix),
-        );
-        lines.push(`"--- ${bs.budget.name} ---","","",""`);
-        if (expenses.length === 0) {
-          lines.push(`"(no expenses)","","",""`);
-        } else {
-          for (const expense of expenses.sort((a, b) =>
-            a.date.localeCompare(b.date),
-          )) {
-            const amount = Number(expense.amountCents) / 100;
-            const notes = expense.notes
-              ? `"${expense.notes.replace(/"/g, '""')}"`
-              : "";
-            lines.push(
-              `"${expense.date}","${bs.budget.name}",${amount.toFixed(2)},${notes}`,
-            );
-          }
-        }
-      }
-
-      const blob = new Blob([lines.join("\n")], { type: "text/csv" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="gap-2 font-body h-9 px-3.5 rounded-xl border-border hover:border-primary/40 hover:bg-primary/5 transition-smooth shadow-subtle"
-      onClick={handleExport}
-      disabled={!summary || !actor || isExporting}
-    >
-      {isExporting && <Spinner className="h-4 w-4" />}
-      {isExporting ? "Exporting…" : "Export CSV"}
-    </Button>
-  );
-}
-
 export function DashboardPage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -261,9 +165,6 @@ export function DashboardPage() {
           <SavingsFloorCard year={year} month={month} />
         </div>
         {hasBudgets && <TopInsightBanner year={year} month={month} />}
-        {hasBudgets && (
-          <ExportCsvButton year={year} month={month} summary={summary} />
-        )}
       </div>
     </div>
   );
