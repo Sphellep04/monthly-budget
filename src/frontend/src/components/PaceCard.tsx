@@ -1,4 +1,5 @@
 import { useDailySpending } from "../hooks/useBudget";
+import { dateOfDay, dayReached, daysInMonth } from "../lib/payMonth";
 import { cumulative, smoothPath } from "../lib/report";
 import type { MonthlySummary } from "../types";
 import { formatMoney } from "../types";
@@ -16,11 +17,10 @@ export function PaceCard({
   const plan = Number(summary.totalBudgetCents);
   if (!daily || plan <= 0) return null;
 
-  const today = new Date();
-  const days = new Date(year, month, 0).getDate();
-  const isCurrent =
-    today.getFullYear() === year && today.getMonth() + 1 === month;
-  const lastDay = isCurrent ? today.getDate() : days;
+  const days = daysInMonth(year, month);
+  const reached = dayReached(year, month);
+  const isCurrent = reached != null;
+  const lastDay = reached ?? days;
   const byDay = Array.from({ length: lastDay }, (_, i) =>
     Number(daily.find((d) => Number(d.day) === i + 1)?.amountCents ?? 0n),
   );
@@ -84,9 +84,9 @@ export function PaceCard({
         />
       </svg>
       <div className="flex justify-between text-sm text-muted-foreground mt-1">
-        <span>1</span>
+        <span>{dateOfDay(year, month, 1).getDate()}</span>
         <span>The dotted line is an even pace</span>
-        <span>{days}</span>
+        <span>{dateOfDay(year, month, days).getDate()}</span>
       </div>
     </section>
   );

@@ -18,6 +18,7 @@ import { SavingsPlanCard } from "../components/SavingsPlanCard";
 import { TopInsightBanner } from "../components/TopInsightBanner";
 import { useActorOrMock } from "../hooks/useActorOrMock";
 import { useMonthlySummary, useUserSettings } from "../hooks/useBudget";
+import { currentMonth } from "../lib/payMonth";
 import type { Expense } from "../types";
 import { getMonthName } from "../types";
 
@@ -53,9 +54,9 @@ function EmptyState() {
 }
 
 export function DashboardPage() {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const now = currentMonth();
+  const [year, setYear] = useState(now.year);
+  const [month, setMonth] = useState(now.month);
 
   const {
     data: summary,
@@ -78,8 +79,7 @@ export function DashboardPage() {
   const budgets = summary?.budgets ?? [];
   const hasBudgets = budgets.length > 0;
 
-  const isCurrentMonth =
-    year === now.getFullYear() && month === now.getMonth() + 1;
+  const isCurrentMonth = year === now.year && month === now.month;
 
   return (
     <div className="page-enter md:p-6 max-w-6xl mx-auto">

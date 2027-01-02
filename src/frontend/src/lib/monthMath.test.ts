@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayReached, shiftMonth } from "./monthMath";
+import { shiftMonth } from "./monthMath";
+import { dayReached } from "./payMonth";
 
 describe("shiftMonth", () => {
   it("shifts forward within the same year", () => {

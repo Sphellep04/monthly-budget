@@ -27,6 +27,7 @@ import {
   useUpdateIncome,
 } from "../hooks/useBudget";
 import { toLocalISODate } from "../lib/localDate";
+import { currentMonth } from "../lib/payMonth";
 import type { Income } from "../types";
 import { formatCents } from "../types";
 
@@ -254,9 +255,9 @@ function IncomeRow({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function IncomePage() {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const now = currentMonth();
+  const [year, setYear] = useState(now.year);
+  const [month, setMonth] = useState(now.month);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Income | null>(null);
   const [deleting, setDeleting] = useState<Income | null>(null);

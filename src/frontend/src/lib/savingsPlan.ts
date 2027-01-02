@@ -1,4 +1,5 @@
 import type { Income, SavingsGoal } from "../types";
+import { isSalary } from "./payMonth";
 
 /**
  * Works out a savings plan: a share of every salary, moved on the same day
@@ -64,7 +65,7 @@ export function saveDates(startDate: string, targetDate: string): string[] {
 
 /** Salary by month. Without one named salary, the biggest payer is used. */
 function salaries(incomes: Pay[]): Map<string, number> {
-  let pay = incomes.filter((i) => /salar|wage/i.test(i.source));
+  let pay = incomes.filter((i) => isSalary(i.source));
   if (pay.length === 0 && incomes.length > 0) {
     const biggest = incomes.reduce((a, b) =>
       b.amountCents > a.amountCents ? b : a,

@@ -1,4 +1,14 @@
 import { fetchAllPages } from "../lib/fetchAllPages";
+import { shiftMonth as shiftMonthBy } from "../lib/monthMath";
+import {
+  countsFrom,
+  currentMonth,
+  dayNumber,
+  dueDate,
+  incomeWindow,
+  monthKey,
+  monthRange as payMonthRange,
+} from "../lib/payMonth";
 import {
   billOccurrencesDue,
   recurringAppliesInMonth,
@@ -29,6 +39,7 @@ import type {
   MonthlySummary,
   MonthlyTrendPoint,
   Note,
+  ReceiptItem,
   RecurringFrequency,
   RecurringIncome,
   RecurringIncomeInput,
@@ -81,12 +92,10 @@ function pad(value: number) {
   return String(value).padStart(2, "0");
 }
 
+/** `end` is the first day after the month. */
 function monthRange(year: bigint, month: bigint) {
-  const y = Number(year);
-  const m = Number(month);
-  const start = `${y}-${pad(m)}-01`;
-  const end = m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`;
-  return { start, end };
+  const { start, next } = payMonthRange(Number(year), Number(month));
+  return { start, end: next };
 }
 
 function toEpochMs(value: string) {
@@ -236,6 +245,7 @@ export interface ExpenseRow {
   amount_cents: string;
   notes: string | null;
   receipt_url: string | null;
+  items?: ReceiptItem[] | null;
   recurring_template_id: number | string | null;
   split_group_id: string | null;
   created_at: string;
@@ -250,6 +260,7 @@ async function mapExpense(row: ExpenseRow): Promise<Expense> {
     amountCents: BigInt(row.amount_cents),
     notes: row.notes ?? undefined,
     receiptUrl: await toSignedReceiptUrl(row.receipt_url),
+    items: row.items ?? undefined,
     recurringTemplateId:
       row.recurring_template_id != null
         ? BigInt(row.recurring_template_id)
@@ -272,6 +283,7 @@ async function mapExpenses(rows: ExpenseRow[]): Promise<Expense[]> {
     amountCents: BigInt(row.amount_cents),
     notes: row.notes ?? undefined,
     receiptUrl: row.receipt_url ? signedUrls.get(row.receipt_url) : undefined,
+    items: row.items ?? undefined,
     recurringTemplateId:
       row.recurring_template_id != null
         ? BigInt(row.recurring_template_id)
@@ -538,7 +550,7 @@ export function spentByBudget(
 ): CategoryBreakdownPoint[] {
   const spent = new Map<string, bigint>();
   for (const e of expenseRows) {
-    if (Number(e.date.slice(8, 10)) > throughDay) continue;
+    if (dayNumber(e.date) > throughDay) continue;
     const key = String(e.budget_id);
     spent.set(key, (spent.get(key) ?? 0n) + BigInt(e.amount_cents));
   }
@@ -548,6 +560,26 @@ export function spentByBudget(
     amountCents: spent.get(String(row.id)) ?? 0n,
     color: row.color,
   }));
+}
+
+/** A month's income, with pay that came a few days early. */
+async function loadIncomeRows(
+  userId: string,
+  start: string,
+  end: string,
+): Promise<IncomeRow[]> {
+  const rows = unwrap(
+    await supabase
+      .from("incomes")
+      .select("*")
+      .eq("owner", userId)
+      .gte("date", incomeWindow(start))
+      .lt("date", end),
+  ) as IncomeRow[];
+  return rows.filter((row) => {
+    const from = countsFrom(row);
+    return from >= start && from < end;
+  });
 }
 
 async function computeMonthlySummary(
@@ -577,14 +609,7 @@ async function computeMonthlySummary(
       .range(from, to),
   );
 
-  const incomeRows = unwrap(
-    await supabase
-      .from("incomes")
-      .select("*")
-      .eq("owner", userId)
-      .gte("date", start)
-      .lt("date", end),
-  ) as IncomeRow[];
+  const incomeRows = await loadIncomeRows(userId, start, end);
 
   let previousBudgetRows: BudgetRow[] = [];
   let previousExpenseRows: ExpenseRow[] = [];
@@ -653,6 +678,10 @@ interface BudgetRef {
   month: number;
 }
 
+/** The calendar month a due date lands in, which yearly bills go by. */
+const dueMonth = (year: number, month: number, dayOfMonth: number) =>
+  Number(dueDate(year, month, dayOfMonth).slice(5, 7));
+
 const monthIndex = (year: number, month: number) => year * 12 + month;
 
 export function createSupabaseBackend(userId: string): Backend {
@@ -719,18 +748,20 @@ export function createSupabaseBackend(userId: string): Backend {
       ) as RecurringIncomeRow[];
       if (templateRows.length === 0) return [];
 
-      const daysInMonth = new Date(Number(year), Number(month), 0).getDate();
       const rowsToUpsert = templateRows
         .filter((t) =>
-          recurringAppliesInMonth(t.frequency, t.anchor_month, Number(month)),
+          recurringAppliesInMonth(
+            t.frequency,
+            t.anchor_month,
+            dueMonth(Number(year), Number(month), t.day_of_month),
+          ),
         )
         .map((t) => {
-          const day = Math.min(t.day_of_month, daysInMonth);
           return {
             owner: userId,
             source: t.source,
             amount_cents: t.amount_cents,
-            date: `${Number(year)}-${pad(Number(month))}-${pad(day)}`,
+            date: dueDate(Number(year), Number(month), t.day_of_month),
             notes: t.notes,
             recurring_income_id: t.id,
           };
@@ -824,7 +855,11 @@ export function createSupabaseBackend(userId: string): Backend {
       const recurring = await loadRecurring();
       const due = templatesInForce(recurring, year, month)
         .filter((t) =>
-          recurringAppliesInMonth(t.frequency, t.anchor_month, month),
+          recurringAppliesInMonth(
+            t.frequency,
+            t.anchor_month,
+            dueMonth(year, month, t.day_of_month),
+          ),
         )
         .flatMap((template) => {
           const budget = resolveBudgetForMonth(
@@ -865,7 +900,6 @@ export function createSupabaseBackend(userId: string): Backend {
           .map((b) => String(b.id)),
       );
 
-      const daysInMonth = new Date(year, month, 0).getDate();
       const changed: ExpenseRow[] = [];
       const rowsToUpsert: Record<string, unknown>[] = [];
       for (const { template, budget } of due) {
@@ -873,11 +907,10 @@ export function createSupabaseBackend(userId: string): Backend {
           (e) => String(e.recurring_template_id) === String(template.id),
         );
         if (applied.length === 0) {
-          const day = Math.min(template.day_of_month, daysInMonth);
           rowsToUpsert.push({
             owner: userId,
             budget_id: budget.id,
-            date: `${year}-${pad(month)}-${pad(day)}`,
+            date: dueDate(year, month, template.day_of_month),
             amount_cents: template.amount_cents,
             notes: template.notes,
             recurring_template_id: template.id,
@@ -1072,6 +1105,7 @@ export function createSupabaseBackend(userId: string): Backend {
             amount_cents: input.amountCents.toString(),
             notes: input.notes ?? null,
             receipt_url: input.receiptUrl ?? null,
+            ...(input.items?.length && { items: input.items }),
           })
           .select()
           .single(),
@@ -1105,13 +1139,15 @@ export function createSupabaseBackend(userId: string): Backend {
         await supabase
           .from("expenses")
           .insert(
-            input.splits.map((split) => ({
+            input.splits.map((split, i) => ({
               owner: userId,
               budget_id: split.budgetId,
               date: input.date,
               amount_cents: split.amountCents.toString(),
               notes: input.notes ?? null,
               receipt_url: input.receiptUrl ?? null,
+              // The items belong to the whole receipt, so they're kept once.
+              ...(i === 0 && input.items?.length && { items: input.items }),
               split_group_id: splitGroupId,
             })),
           )
@@ -1685,7 +1721,7 @@ export function createSupabaseBackend(userId: string): Backend {
       return monthList.map(({ year, month }): CategoryTrendPoint => {
         const key = `${Number(year)}-${pad(Number(month))}`;
         const spentCents = expenseRows
-          .filter((row) => row.date.slice(0, 7) === key)
+          .filter((row) => monthKey(row.date) === key)
           .reduce((sum, row) => sum + BigInt(row.amount_cents), 0n);
         return {
           year,
@@ -1716,7 +1752,7 @@ export function createSupabaseBackend(userId: string): Backend {
 
       const totalsByDay = new Map<number, bigint>();
       for (const row of expenseRows) {
-        const day = Number(row.date.split("-")[2]);
+        const day = dayNumber(row.date);
         totalsByDay.set(
           day,
           (totalsByDay.get(day) ?? 0n) + BigInt(row.amount_cents),
@@ -1810,7 +1846,7 @@ export function createSupabaseBackend(userId: string): Backend {
         const totalSpentCents = expenseRows
           .filter(
             (e) =>
-              e.date.slice(0, 7) === key &&
+              monthKey(e.date) === key &&
               budgetIdsThisMonth.has(String(e.budget_id)),
           )
           .reduce((sum, e) => sum + BigInt(e.amount_cents), 0n);
@@ -1856,26 +1892,23 @@ export function createSupabaseBackend(userId: string): Backend {
 
     async getUpcomingBills(withinDays) {
       const today = new Date();
-      const next = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+      const now = currentMonth();
+      const next = shiftMonthBy(now.year, now.month, 1);
       const [recurring, paymentRows] = await Promise.all([
         loadRecurring(),
         supabase
           .from("bill_payments")
           .select("*")
           .eq("owner", userId)
-          .in("year", [today.getFullYear(), next.getFullYear()])
-          .in("month", [today.getMonth() + 1, next.getMonth() + 1])
+          .in("year", [now.year, next.year])
+          .in("month", [now.month, next.month])
           .then((r) => unwrap(r) as BillPaymentRow[]),
       ]);
       const budgetNames = new Map(
         recurring.budgets.map((b) => [String(b.id), b.name]),
       );
 
-      return templatesInForce(
-        recurring,
-        today.getFullYear(),
-        today.getMonth() + 1,
-      )
+      return templatesInForce(recurring, now.year, now.month)
         .flatMap((template) =>
           billOccurrencesDue(template, today, Number(withinDays))
             .filter(
@@ -1913,10 +1946,12 @@ export function createSupabaseBackend(userId: string): Backend {
       ) as {
         alert_threshold_percent: number;
         savings_floor_cents: string | number;
+        month_start_day?: number;
       } | null;
       return {
         alertThresholdPercent: row?.alert_threshold_percent ?? 80,
         savingsFloorCents: BigInt(row?.savings_floor_cents ?? 0),
+        monthStartDay: row?.month_start_day ?? 1,
       } satisfies UserSettings;
     },
 
@@ -2049,15 +2084,7 @@ export function createSupabaseBackend(userId: string): Backend {
 
     async listIncome(year, month) {
       const { start, end } = monthRange(year, month);
-      const rows = unwrap(
-        await supabase
-          .from("incomes")
-          .select("*")
-          .eq("owner", userId)
-          .gte("date", start)
-          .lt("date", end),
-      ) as IncomeRow[];
-      return rows.map(mapIncome);
+      return (await loadIncomeRows(userId, start, end)).map(mapIncome);
     },
 
     async listIncomeInRange(startDate, endDate) {
@@ -2301,6 +2328,7 @@ export function createSupabaseBackend(userId: string): Backend {
           ...(input.receiptUrl !== undefined && {
             receipt_url: input.receiptUrl,
           }),
+          ...(input.items !== undefined && { items: input.items }),
         })
         .eq("owner", userId)
         .eq("id", id)
@@ -2403,14 +2431,18 @@ export function createSupabaseBackend(userId: string): Backend {
       return data ? mapSavingsGoal(data as SavingsGoalRow) : null;
     },
 
-    async updateUserSettings(settings: UserSettings) {
+    async updateMonthStartDay(day) {
+      const { error } = await supabase.rpc("set_month_start_day", { day });
+      if (error) throw new Error(error.message);
+    },
+
+    async updateUserSettings(settings) {
       const { error } = await supabase.from("user_settings").upsert({
         owner: userId,
         alert_threshold_percent: settings.alertThresholdPercent,
         savings_floor_cents: settings.savingsFloorCents.toString(),
       });
       if (error) throw new Error(error.message);
-      return settings;
     },
   };
 }

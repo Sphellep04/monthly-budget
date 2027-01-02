@@ -88,6 +88,23 @@ describe("reviewMonth", () => {
     ).toBeUndefined();
   });
 
+  it("notices a salary that's in twice", () => {
+    const pay = (rand: number, source: string, day: string) => ({
+      date: `2026-03-${day}`,
+      source,
+      amountCents: BigInt(rand * 100),
+    });
+    const expenses = [spend(1, 100, "Cash")];
+    const real = pay(19100, "Salary", "19");
+    expect(
+      find({ expenses, incomes: [real, pay(20000, "Pay", "25")] }, "pay-twice")
+        ?.tone,
+    ).toBe("fix");
+    expect(
+      find({ expenses, incomes: [real, pay(5000, "Gift", "2")] }, "pay-twice"),
+    ).toBeUndefined();
+  });
+
   it("ignores budgets without a limit", () => {
     const expenses = [spend(1, 100, "Cash")];
     const budget = { name: "Cash", category: "Cash", limitCents: 0n };

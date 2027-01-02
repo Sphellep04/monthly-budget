@@ -21,6 +21,7 @@ import type {
   RecurringIncomeInput,
   RecurringTemplate,
   RecurringTemplateInput,
+  ReceiptItem,
   SavingsDeposit,
   SavingsGoal,
   SavingsGoalInput,
@@ -44,6 +45,7 @@ export interface ExpenseInput {
   amountCents: bigint;
   notes?: string;
   receiptUrl?: string;
+  items?: ReceiptItem[];
 }
 
 export interface ExpenseSplitInput {
@@ -55,6 +57,7 @@ export interface SplitExpenseInput {
   date: string;
   notes?: string;
   receiptUrl?: string;
+  items?: ReceiptItem[];
   splits: ExpenseSplitInput[];
 }
 
@@ -214,5 +217,9 @@ export interface Backend {
     id: string,
     input: SavingsGoalInput,
   ): Promise<SavingsGoal | null>;
-  updateUserSettings(settings: UserSettings): Promise<UserSettings>;
+  /** Also moves what's already saved into the months it then belongs to. */
+  updateMonthStartDay(day: number): Promise<void>;
+  updateUserSettings(
+    settings: Omit<UserSettings, "monthStartDay">,
+  ): Promise<void>;
 }

@@ -27,11 +27,14 @@ import {
   useDeleteCategoryRule,
   useExportData,
   useImportData,
+  useUpdateMonthStart,
   useUpdateUserSettings,
   useUserSettings,
 } from "../hooks/useBudget";
 import { useUndoableDelete } from "../hooks/useUndoableDelete";
+import { ordinal } from "../lib/coach";
 import { toLocalISODate } from "../lib/localDate";
+import { getMonthStart } from "../lib/payMonth";
 import { CATEGORIES } from "../types";
 
 interface SettingsModalProps {
@@ -78,6 +81,8 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
   const [threshold, setThreshold] = useState(80);
   const [thresholdText, setThresholdText] = useState<string | null>(null);
   const [floorStr, setFloorStr] = useState("");
+  const [monthStart, pickMonthStart] = useState(getMonthStart);
+  const updateMonthStart = useUpdateMonthStart();
   const [notificationsEnabled, setNotificationsEnabledState] = useState(false);
 
   async function handleAddCategory() {
@@ -117,6 +122,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
 
   useEffect(() => {
     if (open) {
+      pickMonthStart(getMonthStart());
       setNotificationsEnabledState(getNotificationsEnabled());
     }
   }, [open]);
@@ -203,6 +209,9 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         alertThresholdPercent: threshold,
         savingsFloorCents,
       });
+      if (monthStart !== getMonthStart()) {
+        await updateMonthStart.mutateAsync(monthStart);
+      }
     } catch {
       toast.error("Couldn't save your settings", {
         description: "Check your connection and try again.",
@@ -345,6 +354,34 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 </p>
               </div>
             )}
+          </div>
+
+          {/* Divider */}
+          <div className="border-t border-border/60" />
+
+          {/* ── Month start ── */}
+          <div className="space-y-3">
+            <Label htmlFor="month-start" className="text-base font-bold">
+              Your month starts on
+            </Label>
+            <select
+              id="month-start"
+              value={monthStart}
+              onChange={(e) => pickMonthStart(Number(e.target.value))}
+              className="h-12 w-full rounded-xl border border-border bg-background px-3 text-base text-foreground"
+            >
+              {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
+                <option key={day} value={day}>
+                  The {ordinal(day)}
+                  {day === 1 && " (calendar month)"}
+                </option>
+              ))}
+            </select>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {monthStart === 1
+                ? "Choose your payday to budget from one salary to the next."
+                : `${monthStart > 15 ? "January" : "December"} will be ${monthStart} December to ${monthStart - 1} January. A salary that comes up to a week early counts for the month it pays for. What you've already added moves to match.`}
+            </p>
           </div>
 
           {/* Divider */}

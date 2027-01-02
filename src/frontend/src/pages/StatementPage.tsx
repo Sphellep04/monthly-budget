@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArtTile, PageTitle } from "../components/Art";
@@ -29,10 +29,17 @@ import { artFor, suggestColor } from "../lib/categoryStyle";
 import type { Finding } from "../lib/coach";
 import { ordinal } from "../lib/coach";
 import { parseExpensesCsv } from "../lib/csvImport";
-import { toLocalISODate } from "../lib/localDate";
+import { shiftDays, toLocalISODate } from "../lib/localDate";
 import { parseExpensesOfx } from "../lib/ofxImport";
+import { monthOf, monthRange } from "../lib/payMonth";
 import { PdfPasswordError, readPdf } from "../lib/readPdf";
+import { daysInclusive } from "../lib/report";
 import { activePlan } from "../lib/savingsPlan";
+import {
+  readScreenshots,
+  screenshotStatement,
+  takeHandedOver,
+} from "../lib/screenshot";
 import {
   type SortedLine,
   ruleKeyword,
@@ -76,12 +83,6 @@ function fromRows(text: string, isOfx: boolean): Statement {
       }),
     ),
   };
-}
-
-function shiftDays(date: string, days: number): string {
-  const d = new Date(`${date}T12:00:00`);
-  d.setDate(d.getDate() + days);
-  return toLocalISODate(d);
 }
 
 const shortDate = (date: string) =>
@@ -139,12 +140,13 @@ function statementFindings(statement: Statement): Finding[] {
 }
 
 export function StatementPage() {
+  const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [locked, setLocked] = useState<{ data: ArrayBuffer } | null>(null);
   const [password, setPassword] = useState("");
-  const [statement, setStatement] = useState<Statement | null>(null);
+  const [statement, setStatement] = useState<Statement | null>(takeHandedOver);
   const [lines, setLines] = useState<SortedLine[] | null>(null);
   const [learned, setLearned] = useState<Map<string, string>>(new Map());
   const [open, setOpen] = useState<string | null>(UNPLANNED_CATEGORY);
@@ -154,8 +156,9 @@ export function StatementPage() {
   const { data: custom = [] } = useCategories();
   const rules = useCategoryRules();
   // Whole months, as a recurring bill may sit earlier than its payment.
+  const first = monthOf(statement?.start ?? toLocalISODate());
   const start = statement
-    ? shiftDays(`${statement.start.slice(0, 7)}-01`, -4)
+    ? shiftDays(monthRange(first.year, first.month).start, -8)
     : "";
   const end = statement ? shiftDays(statement.end, 31) : "";
   const expenses = useGetExpensesInRange(start, end, !!statement && !lines);
@@ -259,10 +262,30 @@ export function StatementPage() {
   }
 
   async function handleFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = "";
+    const file = files[0];
     if (!file) return;
     reset();
+    const pictures = files.filter((f) => f.type.startsWith("image/"));
+    if (pictures.length > 0) {
+      setBusy(true);
+      try {
+        const { lines: found } = await readScreenshots(pictures);
+        if (found.length > 0) setStatement(screenshotStatement(found));
+        else
+          setError(
+            "No transactions could be read. Use a screenshot of the list in your FNB app, with the name, date and amount showing.",
+          );
+      } catch {
+        setError(
+          "Couldn't read that picture. Check your connection and try again.",
+        );
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (/\.(csv|ofx|qfx)$/i.test(file.name)) {
       try {
         setStatement(fromRows(await file.text(), !/\.csv$/i.test(file.name)));
@@ -311,8 +334,27 @@ export function StatementPage() {
     try {
       await importStatement.mutateAsync({
         expenses: chosen.filter((l) => l.direction === "out"),
+        corrections: chosen.flatMap(({ corrects, ...l }) =>
+          corrects
+            ? [
+                {
+                  id: corrects.id,
+                  input: {
+                    source: corrects.source,
+                    notes: corrects.notes,
+                    amountCents: l.amountCents,
+                    // A repeating one is found again by its date.
+                    date:
+                      corrects.recurringIncomeId != null
+                        ? corrects.date
+                        : l.date,
+                  },
+                },
+              ]
+            : [],
+        ),
         incomes: chosen
-          .filter((l) => l.direction === "in")
+          .filter((l) => l.direction === "in" && !l.corrects)
           .map((l) => ({
             source: l.label,
             amountCents: l.amountCents,
@@ -339,6 +381,11 @@ export function StatementPage() {
       if (category !== UNPLANNED_CATEGORY)
         learnRule.mutate({ keyword, category });
     }
+    if (statement?.fromPicture) {
+      toast.success(`${plural(ticked.length, "transaction")} added`);
+      navigate({ to: "/" });
+      return;
+    }
     setSaved(ticked.length);
     window.scrollTo({ top: 0 });
   }
@@ -348,7 +395,8 @@ export function StatementPage() {
       ref={inputRef}
       type="file"
       aria-label="Bank statement file"
-      accept=".pdf,.csv,.ofx,.qfx,application/pdf,text/csv"
+      multiple
+      accept=".pdf,.csv,.ofx,.qfx,application/pdf,text/csv,image/*"
       className="hidden"
       onChange={handleFile}
     />
@@ -357,8 +405,9 @@ export function StatementPage() {
 
   // ── Saved: what the month says ──
   if (statement && saved > 0) {
-    const year = Number(statement.end.slice(0, 4));
-    const month = Number(statement.end.slice(5, 7));
+    const { year, month } = monthOf(
+      shiftDays(statement.start, Math.floor(daysInclusive(statement) / 2)),
+    );
     const extra = statementFindings(statement);
     return (
       <div className={shell}>
@@ -471,10 +520,11 @@ export function StatementPage() {
             ) : (
               <>
                 <span className="font-display text-xl font-bold">
-                  Choose your statement
+                  Choose a statement or screenshots
                 </span>
                 <span className="text-base text-muted-foreground">
-                  FNB PDF, or CSV and OFX from any bank
+                  FNB PDF, screenshots of the list in your FNB app, or CSV and
+                  OFX from any bank
                 </span>
               </>
             )}
@@ -486,9 +536,9 @@ export function StatementPage() {
           </p>
         )}
         <p className="text-base text-muted-foreground">
-          The file is read on this device. It isn't uploaded or kept. Only the
-          transactions you choose are saved to your account, without your
-          account or card number.
+          The file or picture is read on this device. It isn't uploaded or kept.
+          Only the transactions you choose are saved to your account, without
+          your account or card number.
         </p>
       </div>
     );
@@ -531,6 +581,8 @@ export function StatementPage() {
           <span className="block text-sm text-muted-foreground">
             {shortDate(l.date)}
             {isSaving(l) && l.direction === "in" && ", taken out"}
+            {l.corrects &&
+              `. You had ${formatMoney(l.corrects.amountCents)} for this, so it will be corrected.`}
           </span>
         </span>
         <span
@@ -623,6 +675,12 @@ export function StatementPage() {
             </div>
           ))}
         </div>
+        {statement.fromPicture && (
+          <p className="text-base mt-3 text-muted-foreground">
+            {plural(statement.lines.length, "transaction")} read from your
+            picture. Compare the amounts, as pictures can be misread.
+          </p>
+        )}
         {statement.closingCents !== null && (
           <p
             className={cn(

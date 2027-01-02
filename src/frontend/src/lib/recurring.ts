@@ -1,4 +1,6 @@
 import type { RecurringFrequency } from "../types";
+import { shiftMonth } from "./monthMath";
+import { dueDate, monthOf } from "./payMonth";
 
 /** Whether a recurring item with this frequency/anchor should generate an occurrence in `month`. */
 export function recurringAppliesInMonth(
@@ -136,20 +138,22 @@ export function billOccurrencesDue(
     today.getDate(),
   );
   const result: BillOccurrence[] = [];
+  const now = monthOf(today);
   for (const offset of [0, 1]) {
-    const first = new Date(today.getFullYear(), today.getMonth() + offset, 1);
-    const year = first.getFullYear();
-    const month = first.getMonth() + 1;
+    const { year, month } = shiftMonth(now.year, now.month, offset);
+    const [dueYear, dueMonth, day] = dueDate(year, month, template.day_of_month)
+      .split("-")
+      .map(Number);
     if (
-      !recurringAppliesInMonth(template.frequency, template.anchor_month, month)
+      !recurringAppliesInMonth(
+        template.frequency,
+        template.anchor_month,
+        dueMonth,
+      )
     )
       continue;
-    const day = Math.min(
-      template.day_of_month,
-      new Date(year, month, 0).getDate(),
-    );
     const daysUntilDue = Math.round(
-      (Date.UTC(year, month - 1, day) - todayUtc) / 86_400_000,
+      (Date.UTC(dueYear, dueMonth - 1, day) - todayUtc) / 86_400_000,
     );
     if (daysUntilDue <= within) result.push({ year, month, day, daysUntilDue });
   }

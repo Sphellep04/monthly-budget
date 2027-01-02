@@ -5,6 +5,7 @@ import {
   type NotificationItem,
   computeNotifications,
 } from "../lib/notifications";
+import { dayReached, monthOf } from "../lib/payMonth";
 import {
   useCategoryBreakdown,
   useMonthlySummary,
@@ -42,8 +43,7 @@ function writeDismissed(ids: Set<string>) {
  */
 export function useNotifications() {
   const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
+  const { year, month } = monthOf(now);
   const { year: prevY, month: prevM } = shiftMonth(year, month, -1);
 
   const { data: settings } = useUserSettings();
@@ -51,7 +51,7 @@ export function useNotifications() {
   const { data: bills = [] } = useUpcomingBills(7);
   const { plan, status } = useSavingsPlan();
   const current = useCategoryBreakdown(year, month);
-  const prev = useCategoryBreakdown(prevY, prevM, now.getDate());
+  const prev = useCategoryBreakdown(prevY, prevM, dayReached(year, month, now));
 
   const [dismissed, setDismissed] = useState<Set<string>>(readDismissed);
 

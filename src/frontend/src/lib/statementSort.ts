@@ -9,6 +9,7 @@ import { UNPLANNED_CATEGORY } from "../types";
 import { suggestCategory } from "./autoCategorize";
 import type { StatementLine, TransactionKind } from "./bankStatement";
 import { artFor } from "./categoryStyle";
+import { countsFrom, isSalary, monthKey } from "./payMonth";
 import { type SavingsPlan, looksLikeSavings } from "./savingsPlan";
 
 const KIND_CATEGORY: Partial<Record<TransactionKind, string>> = {
@@ -23,6 +24,8 @@ export interface SortedLine extends StatementLine {
   category: string;
   /** False leaves it out of the import. */
   include: boolean;
+  /** An estimate of this salary that's already saved and will be corrected. */
+  corrects?: SavedIncome;
   /** Already in the app, from an SMS, a bill or an earlier import. */
   duplicate: boolean;
 }
@@ -62,9 +65,26 @@ const daysApart = (a: string, b: string) =>
  */
 function findDuplicates(
   lines: StatementLine[],
-  saved: { date: string; amountCents: bigint; recurring: boolean }[],
+  saved: {
+    date: string;
+    amountCents: bigint;
+    recurring: boolean;
+    name?: string;
+  }[],
 ): Set<StatementLine> {
   const free = new Set(saved);
+  const first = lines.reduce(
+    (min, l) => (l.posted < min ? l.posted : min),
+    "9999",
+  );
+  // From before the first line, the same amount is only the same payment
+  // when it went to the same place. Otherwise N$200 drawn on the last day of
+  // one statement would hide another N$200 on the first day of the next.
+  const mayMatch = (entry: (typeof saved)[number], line: StatementLine) =>
+    entry.recurring ||
+    entry.date >= first ||
+    !entry.name ||
+    ruleKeyword({ label: entry.name }) === ruleKeyword(line);
   const found = new Set<StatementLine>();
   // Exact days first, so a near match can't take another line's partner.
   for (const reach of [0, 3, "month"] as const) {
@@ -73,9 +93,9 @@ function findDuplicates(
       for (const entry of free) {
         if (
           entry.amountCents === line.amountCents &&
+          mayMatch(entry, line) &&
           (reach === "month"
-            ? entry.recurring &&
-              entry.date.slice(0, 7) === line.date.slice(0, 7)
+            ? entry.recurring && monthKey(entry.date) === monthKey(line.date)
             : Math.min(
                 daysApart(entry.date, line.date),
                 daysApart(entry.date, line.posted),
@@ -91,11 +111,35 @@ function findDuplicates(
   return found;
 }
 
+export type SavedIncome = Pick<
+  Income,
+  "id" | "source" | "date" | "amountCents" | "recurringIncomeId" | "notes"
+>;
+
+/** A salary typed in as a round number, before the real one was known. */
+function findEstimate(
+  line: StatementLine,
+  incomes: SavedIncome[],
+): SavedIncome | undefined {
+  if (line.direction !== "in" || !isSalary(line.label)) return undefined;
+  const month = monthKey(countsFrom({ ...line, source: line.label }));
+  const paid = Number(line.amountCents);
+  return incomes.find(
+    (i) =>
+      (isSalary(i.source) || i.recurringIncomeId != null) &&
+      monthKey(countsFrom(i)) === month &&
+      Math.abs(Number(i.amountCents) - paid) <= paid * 0.15,
+  );
+}
+
 export function sortStatement(
   lines: StatementLine[],
   rules: CategoryRule[],
-  expenses: Pick<Expense, "date" | "amountCents" | "recurringTemplateId">[],
-  incomes: Pick<Income, "date" | "amountCents" | "recurringIncomeId">[],
+  expenses: Pick<
+    Expense,
+    "date" | "amountCents" | "recurringTemplateId" | "notes"
+  >[],
+  incomes: SavedIncome[],
   savings?: {
     plan: Pick<SavingsPlan, "startDate">;
     deposits: Pick<SavingsDeposit, "date" | "amountCents">[];
@@ -118,11 +162,19 @@ export function sortStatement(
   const duplicates = new Set([
     ...findDuplicates(
       others.filter((l) => l.direction === "out"),
-      expenses.map((e) => ({ ...e, recurring: e.recurringTemplateId != null })),
+      expenses.map((e) => ({
+        ...e,
+        name: e.notes,
+        recurring: e.recurringTemplateId != null,
+      })),
     ),
     ...findDuplicates(
       others.filter((l) => l.direction === "in"),
-      incomes.map((i) => ({ ...i, recurring: i.recurringIncomeId != null })),
+      incomes.map((i) => ({
+        ...i,
+        name: i.source,
+        recurring: i.recurringIncomeId != null,
+      })),
     ),
     ...(savings ? [...moved("out"), ...moved("in")] : []),
   ]);
@@ -132,6 +184,7 @@ export function sortStatement(
       ...line,
       id,
       category: categoryFor(line, rules),
+      corrects: duplicate ? undefined : findEstimate(line, incomes),
       duplicate,
       include:
         !duplicate &&

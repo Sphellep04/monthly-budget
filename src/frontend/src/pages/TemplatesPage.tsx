@@ -26,6 +26,7 @@ import {
   useListBudgetTemplates,
   useUpdateBudgetTemplate,
 } from "../hooks/useTemplates";
+import { currentMonth } from "../lib/payMonth";
 import { formatCents, getMonthName } from "../types";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -431,9 +432,7 @@ function TemplateCard({
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
 export function TemplatesPage() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
+  const { year, month } = currentMonth();
 
   const {
     data: templates,

@@ -22,6 +22,7 @@ const budgets = [budget(1n, "Food", 50_000n), budget(2n, "Fun", 0n)];
 const make = (filters: string[] = []) =>
   buildReportDocument({
     period: "March 2026",
+    span: "",
     range: { start: "2026-03-01", end: "2026-03-31" },
     filters,
     madeOn: "1 Apr 2026",

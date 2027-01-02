@@ -9,6 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { PageTitle } from "../components/Art";
 import { QueryErrorState } from "../components/QueryErrorState";
+import { ItemsList } from "../components/ReceiptCapture";
 import { useAllBudgets, useReceiptGallery } from "../hooks/useBudget";
 import type { Expense } from "../types";
 import { formatCents } from "../types";
@@ -54,7 +55,7 @@ function ReceiptDetailDialog({
 }) {
   return (
     <Dialog open={!!expense} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md bg-card border-border shadow-premium">
+      <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto bg-card border-border shadow-premium">
         <DialogHeader>
           <DialogTitle className="font-display text-xl font-bold text-foreground">
             Receipt Detail
@@ -105,6 +106,7 @@ function ReceiptDetailDialog({
                 </div>
               )}
             </div>
+            <ItemsList items={expense.items} open />
             <Link
               to="/budgets/$id"
               params={{ id: expense.budgetId.toString() }}
@@ -167,8 +169,8 @@ export function ReceiptsPage() {
             No receipts yet
           </h3>
           <p className="text-sm text-muted-foreground max-w-xs leading-relaxed">
-            Attach a receipt photo (or scan one with the camera) when adding an
-            expense, and it'll show up here.
+            Add a receipt photo to an expense, new or old. The items on it are
+            read for you, and the photo shows up here.
           </p>
         </div>
       ) : (

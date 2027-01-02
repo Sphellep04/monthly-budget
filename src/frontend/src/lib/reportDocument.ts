@@ -13,6 +13,8 @@ import {
 export interface ReportDocument {
   /** "December 2026" or "1 Dec 2026 to 9 Dec 2026". */
   period: string;
+  /** The exact days, when a month doesn't start on the 1st. */
+  span: string;
   range: DateRange;
   /** What the report was narrowed to, if anything. */
   filters: string[];
@@ -51,6 +53,7 @@ export interface ReportDocument {
 
 export function buildReportDocument(input: {
   period: string;
+  span: string;
   range: DateRange;
   filters: string[];
   madeOn: string;
@@ -106,6 +109,7 @@ export function buildReportDocument(input: {
 
   return {
     period: input.period,
+    span: input.span,
     range,
     filters: input.filters,
     madeOn: input.madeOn,

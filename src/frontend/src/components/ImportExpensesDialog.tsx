@@ -15,6 +15,7 @@ import {
   parseExpensesCsv,
 } from "../lib/csvImport";
 import { parseExpensesOfx } from "../lib/ofxImport";
+import { isInMonth } from "../lib/payMonth";
 import { formatCents, getMonthName } from "../types";
 
 function isOfxFile(fileName: string): boolean {
@@ -45,8 +46,7 @@ export function ImportExpensesDialog({
 
   const outOfRangeCount = useMemo(() => {
     if (!parseResult) return 0;
-    const target = `${year}-${String(month).padStart(2, "0")}`;
-    return parseResult.rows.filter((row) => !row.date.startsWith(target))
+    return parseResult.rows.filter((row) => !isInMonth(row.date, year, month))
       .length;
   }, [parseResult, year, month]);
 

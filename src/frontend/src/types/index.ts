@@ -14,6 +14,12 @@ export interface Budget {
   createdAt: Timestamp;
 }
 
+export interface ReceiptItem {
+  name: string;
+  /** Negative for a discount. */
+  cents: number;
+}
+
 export interface Expense {
   id: bigint;
   budgetId: bigint;
@@ -22,6 +28,8 @@ export interface Expense {
   amountCents: bigint;
   notes?: string;
   receiptUrl?: string;
+  /** What was bought, from the receipt. */
+  items?: ReceiptItem[];
   recurringTemplateId?: bigint;
   splitGroupId?: string;
   createdAt: Timestamp;
@@ -130,6 +138,8 @@ export interface UserSettings {
   alertThresholdPercent: number;
   /** A standing minimum to protect each month; 0 means the feature is off. */
   savingsFloorCents: bigint;
+  /** The day a month starts, 1 to 28. */
+  monthStartDay: number;
 }
 
 export interface BudgetTemplateCategory {

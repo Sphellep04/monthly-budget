@@ -129,8 +129,12 @@ export function buildReportPdf(
     bold: true,
     color: "#FFFFFF",
   });
-  if (doc.filters.length > 0) {
-    text(`Only ${doc.filters.join(", ")}`, LEFT, 57, {
+  const under = [
+    doc.span,
+    doc.filters.length > 0 && `only ${doc.filters.join(", ")}`,
+  ].filter(Boolean);
+  if (under.length > 0) {
+    text(under.join(", "), LEFT, 57, {
       size: 10,
       color: "#CFE6DA",
       max: 110,

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { authErrorMessage } from "../lib/authError";
+import { setMonthStart } from "../lib/payMonth";
 import { clearPersistedQueries } from "../lib/queryPersister";
 import { openedFromResetLink, supabase } from "../lib/supabaseClient";
 
@@ -57,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         lastUserId.current !== nextId;
       if (event === "SIGNED_OUT" || switched) {
         queryClient.clear();
+        setMonthStart(1);
         clearPersistedQueries().catch(() => {});
       }
       lastUserId.current = nextId;

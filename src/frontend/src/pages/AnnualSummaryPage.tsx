@@ -15,6 +15,7 @@ import {
 import { PageTitle } from "../components/Art";
 import { QueryErrorState } from "../components/QueryErrorState";
 import { useAnnualSummary } from "../hooks/useBudget";
+import { currentMonth } from "../lib/payMonth";
 import { formatCents, formatMoney, getMonthName } from "../types";
 
 /* ─── Axis tick styles ─── */
@@ -386,8 +387,7 @@ function YearTotalsRow({
 
 /* ─── Main Page ─── */
 export function AnnualSummaryPage() {
-  const now = new Date();
-  const currentYear = now.getFullYear();
+  const currentYear = currentMonth().year;
 
   const search = useSearch({ strict: false }) as { year?: number };
   const rawYear = typeof search?.year === "number" ? search.year : currentYear;

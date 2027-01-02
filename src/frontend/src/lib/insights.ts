@@ -1,4 +1,5 @@
 import { formatCents } from "../types";
+import { dateOfDay } from "./payMonth";
 
 // ─── Insight Types ────────────────────────────────────────────────────────────
 
@@ -135,13 +136,13 @@ export function computeWeekendWeekday(
   const allDays: Array<{ date: Date; amount: number }> = [];
 
   for (const d of dailyCurrent) {
-    const date = new Date(year, month - 1, Number(d.day));
+    const date = dateOfDay(year, month, Number(d.day));
     allDays.push({ date, amount: Number(d.amountCents) });
   }
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevYear = month === 1 ? year - 1 : year;
   for (const d of dailyPrev) {
-    const date = new Date(prevYear, prevMonth - 1, Number(d.day));
+    const date = dateOfDay(prevYear, prevMonth, Number(d.day));
     allDays.push({ date, amount: Number(d.amountCents) });
   }
 
@@ -286,13 +287,13 @@ export function computeBusiestDay(
   const prevYear = month === 1 ? year - 1 : year;
 
   for (const d of dailyCurrent) {
-    const date = new Date(year, month - 1, Number(d.day));
+    const date = dateOfDay(year, month, Number(d.day));
     const dow = date.getDay();
     dowTotals[dow] += Number(d.amountCents);
     dowCounts[dow]++;
   }
   for (const d of dailyPrev) {
-    const date = new Date(prevYear, prevMonth - 1, Number(d.day));
+    const date = dateOfDay(prevYear, prevMonth, Number(d.day));
     const dow = date.getDay();
     dowTotals[dow] += Number(d.amountCents);
     dowCounts[dow]++;
