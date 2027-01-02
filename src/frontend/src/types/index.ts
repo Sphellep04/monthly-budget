@@ -211,8 +211,20 @@ export interface SavingsGoal {
   savedCents: bigint;
   targetDate?: string;
   color: string;
+  /** Share of each salary to put aside, for a goal that is a savings plan. */
+  savePercent?: number;
+  /** The first day to save; later months use the same day. */
+  startDate?: string;
   createdAt: Timestamp;
   completedAt?: Timestamp;
+}
+
+export interface SavingsDeposit {
+  id: string;
+  goalId: string;
+  date: string;
+  /** Negative when money was taken back out. */
+  amountCents: bigint;
 }
 
 export interface SavingsGoalInput {
@@ -220,6 +232,8 @@ export interface SavingsGoalInput {
   targetCents: bigint;
   targetDate?: string;
   color: string;
+  savePercent?: number;
+  startDate?: string;
 }
 
 export type AccountType =

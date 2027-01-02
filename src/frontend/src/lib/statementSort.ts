@@ -1,8 +1,15 @@
-import type { Budget, CategoryRule, Expense, Income } from "../types";
+import type {
+  Budget,
+  CategoryRule,
+  Expense,
+  Income,
+  SavingsDeposit,
+} from "../types";
 import { UNPLANNED_CATEGORY } from "../types";
 import { suggestCategory } from "./autoCategorize";
 import type { StatementLine, TransactionKind } from "./bankStatement";
 import { artFor } from "./categoryStyle";
+import { type SavingsPlan, looksLikeSavings } from "./savingsPlan";
 
 const KIND_CATEGORY: Partial<Record<TransactionKind, string>> = {
   cash: "Cash",
@@ -89,16 +96,35 @@ export function sortStatement(
   rules: CategoryRule[],
   expenses: Pick<Expense, "date" | "amountCents" | "recurringTemplateId">[],
   incomes: Pick<Income, "date" | "amountCents" | "recurringIncomeId">[],
+  savings?: {
+    plan: Pick<SavingsPlan, "startDate">;
+    deposits: Pick<SavingsDeposit, "date" | "amountCents">[];
+  } | null,
 ): SortedLine[] {
+  // With a plan, transfers are checked against the savings and not spending.
+  const isTransfer = (l: StatementLine) => l.kind === "transfer";
+  const others = savings ? lines.filter((l) => !isTransfer(l)) : lines;
+  const moved = (direction: "in" | "out") =>
+    findDuplicates(
+      lines.filter((l) => isTransfer(l) && l.direction === direction),
+      (savings?.deposits ?? [])
+        .filter((d) => d.amountCents > 0n === (direction === "out"))
+        .map((d) => ({
+          date: d.date,
+          amountCents: d.amountCents < 0n ? -d.amountCents : d.amountCents,
+          recurring: false,
+        })),
+    );
   const duplicates = new Set([
     ...findDuplicates(
-      lines.filter((l) => l.direction === "out"),
+      others.filter((l) => l.direction === "out"),
       expenses.map((e) => ({ ...e, recurring: e.recurringTemplateId != null })),
     ),
     ...findDuplicates(
-      lines.filter((l) => l.direction === "in"),
+      others.filter((l) => l.direction === "in"),
       incomes.map((i) => ({ ...i, recurring: i.recurringIncomeId != null })),
     ),
+    ...(savings ? [...moved("out"), ...moved("in")] : []),
   ]);
   return lines.map((line, id) => {
     const duplicate = duplicates.has(line);
@@ -107,7 +133,12 @@ export function sortStatement(
       id,
       category: categoryFor(line, rules),
       duplicate,
-      include: !duplicate && line.kind !== "transfer",
+      include:
+        !duplicate &&
+        (!isTransfer(line) ||
+          (!!savings &&
+            looksLikeSavings(line.label) &&
+            line.date.slice(0, 7) >= savings.plan.startDate.slice(0, 7))),
     };
   });
 }

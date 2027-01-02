@@ -422,12 +422,13 @@ export interface SuggestedLimit {
 
 /**
  * Limits for a coming month, from finished months. Essentials get their
- * average, rounded up; the rest gets 15% less. When that still leaves under
- * a tenth of income, the rest is trimmed further, but never below half.
+ * average, rounded up; the rest gets 15% less. When that still leaves less
+ * than the share to save, the rest is trimmed further, but never below half.
  */
 export function suggestLimits(
   months: CoachExpense[][],
   incomeCents: number,
+  saveShare = 0.1,
 ): SuggestedLimit[] {
   const used = months.filter((m) => m.length > 0);
   if (used.length === 0) return [];
@@ -450,7 +451,7 @@ export function suggestLimits(
   const rest = lines
     .filter((l) => !fixed(l.category))
     .reduce((sum, l) => sum + l.averageCents, 0);
-  const room = incomeCents * 0.9 - essentials;
+  const room = incomeCents * (1 - saveShare) - essentials;
   const factor =
     incomeCents > 0 && rest > 0
       ? Math.max(0.5, Math.min(0.85, room / rest))

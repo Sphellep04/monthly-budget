@@ -8,6 +8,7 @@ import {
 import {
   useCategoryBreakdown,
   useMonthlySummary,
+  useSavingsPlan,
   useUpcomingBills,
   useUserSettings,
 } from "./useBudget";
@@ -48,6 +49,7 @@ export function useNotifications() {
   const { data: settings } = useUserSettings();
   const { data: summary } = useMonthlySummary(year, month);
   const { data: bills = [] } = useUpcomingBills(7);
+  const { plan, status } = useSavingsPlan();
   const current = useCategoryBreakdown(year, month);
   const prev = useCategoryBreakdown(prevY, prevM, now.getDate());
 
@@ -62,6 +64,13 @@ export function useNotifications() {
     budgetSummaries: summary?.budgets ?? [],
     alertThreshold: settings?.alertThresholdPercent ?? 80,
     bills,
+    savings:
+      plan && status && status.behindCents > 0
+        ? {
+            date: `${plan.id}-${year}-${month}`,
+            amountCents: status.behindCents,
+          }
+        : null,
     // Dated, so dismissing this month's doesn't hide every later one.
     topInsight: topInsight && {
       ...topInsight,

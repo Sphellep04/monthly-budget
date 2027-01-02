@@ -1,289 +1,22 @@
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageTitle } from "../components/Art";
 import { DeleteConfirmDialog } from "../components/DeleteConfirmDialog";
+import { GoalDialog } from "../components/GoalDialog";
 import { QueryErrorState } from "../components/QueryErrorState";
+import { SavingsDepositDialog } from "../components/SavingsDepositDialog";
+import { SavingsPlanCard } from "../components/SavingsPlanCard";
 import {
-  useContributeSavingsGoal,
-  useCreateSavingsGoal,
   useDeleteSavingsGoal,
+  useRemoveSavingsDeposit,
+  useSavingsDeposits,
   useSavingsGoals,
-  useUpdateSavingsGoal,
 } from "../hooks/useBudget";
-import { BUDGET_COLORS } from "../lib/categoryStyle";
-import type { SavingsGoal } from "../types";
-import { formatCents } from "../types";
-
-const PRESET_COLORS = BUDGET_COLORS;
-
-// ─── New Goal Dialog ──────────────────────────────────────────────────────────
-
-function NewGoalDialog({
-  open,
-  onOpenChange,
-}: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const createGoal = useCreateSavingsGoal();
-  const [name, setName] = useState("");
-  const [targetStr, setTargetStr] = useState("");
-  const [targetDate, setTargetDate] = useState("");
-  const [color, setColor] = useState(PRESET_COLORS[0]);
-  const [error, setError] = useState("");
-
-  function reset() {
-    setName("");
-    setTargetStr("");
-    setTargetDate("");
-    setColor(PRESET_COLORS[0]);
-    setError("");
-  }
-
-  function handleClose(v: boolean) {
-    if (!v) reset();
-    onOpenChange(v);
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const target = Number.parseFloat(targetStr);
-    if (!name.trim()) {
-      setError("Please give your goal a name.");
-      return;
-    }
-    if (!targetStr || !Number.isFinite(target) || target <= 0) {
-      setError("Please enter a valid target amount greater than N$0.00");
-      return;
-    }
-    setError("");
-
-    try {
-      await createGoal.mutateAsync({
-        name: name.trim(),
-        targetCents: BigInt(Math.round(target * 100)),
-        targetDate: targetDate || undefined,
-        color,
-      });
-      toast.success("Savings goal created");
-      handleClose(false);
-    } catch {
-      toast.error("Failed to create savings goal");
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-md bg-card border-border shadow-premium">
-        <DialogHeader>
-          <DialogTitle className="font-display text-xl font-bold text-foreground">
-            New Savings Goal
-          </DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-5 pt-1">
-          <div>
-            <Label
-              htmlFor="goal-name"
-              className="text-xs font-bold text-muted-foreground mb-1.5 block"
-            >
-              Goal Name
-            </Label>
-            <Input
-              id="goal-name"
-              placeholder="e.g. New Laptop, Emergency Fund"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="input-focus h-10 text-sm"
-            />
-          </div>
-
-          <div>
-            <Label
-              htmlFor="goal-target"
-              className="text-xs font-bold text-muted-foreground mb-1.5 block"
-            >
-              Target Amount
-            </Label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm select-none pointer-events-none">
-                N$
-              </span>
-              <Input
-                id="goal-target"
-                type="number"
-                step="0.01"
-                min="0.01"
-                placeholder="0.00"
-                value={targetStr}
-                onChange={(e) => setTargetStr(e.target.value)}
-                className="pl-9 input-focus h-10 font-mono text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <Label
-              htmlFor="goal-date"
-              className="text-xs font-bold text-muted-foreground mb-1.5 block"
-            >
-              Target Date{" "}
-              <span className="text-muted-foreground normal-case font-normal tracking-normal">
-                (optional)
-              </span>
-            </Label>
-            <Input
-              id="goal-date"
-              type="date"
-              value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-              className="input-focus h-10 font-mono text-sm"
-            />
-          </div>
-
-          <div>
-            <Label className="text-xs font-bold text-muted-foreground mb-1.5 block">
-              Color
-            </Label>
-            <div className="flex flex-wrap gap-2.5 p-3 rounded-xl bg-muted/40 border border-border">
-              {PRESET_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={color === c}
-                  onClick={() => setColor(c)}
-                  className={`w-8 h-8 rounded-full transition-spring ${
-                    color === c
-                      ? "ring-2 ring-offset-2 ring-foreground/60 scale-110"
-                      : "hover:scale-110"
-                  }`}
-                  style={{ backgroundColor: c }}
-                  aria-label={`Color ${c}`}
-                />
-              ))}
-            </div>
-          </div>
-
-          {error && <p className="text-xs text-destructive">{error}</p>}
-
-          <div className="flex gap-3 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1 button-hover"
-              onClick={() => handleClose(false)}
-              disabled={createGoal.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              className="flex-1 button-hover shadow-elevated"
-              disabled={createGoal.isPending}
-            >
-              {createGoal.isPending ? "Creating…" : "Create Goal"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Contribute Dialog ────────────────────────────────────────────────────────
-
-function ContributeDialog({
-  goal,
-  onClose,
-}: { goal: SavingsGoal | null; onClose: () => void }) {
-  const contribute = useContributeSavingsGoal();
-  const [amountStr, setAmountStr] = useState("");
-  const [error, setError] = useState("");
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!goal) return;
-    const amount = Number.parseFloat(amountStr);
-    if (!amountStr || !Number.isFinite(amount) || amount <= 0) {
-      setError("Please enter a valid amount greater than N$0.00");
-      return;
-    }
-    setError("");
-    try {
-      await contribute.mutateAsync({
-        id: goal.id,
-        amountCents: BigInt(Math.round(amount * 100)),
-      });
-      toast.success(`Added to ${goal.name}`);
-      setAmountStr("");
-      onClose();
-    } catch {
-      toast.error("Failed to add contribution");
-    }
-  }
-
-  return (
-    <Dialog
-      open={!!goal}
-      onOpenChange={(v) => {
-        if (!v) {
-          setAmountStr("");
-          setError("");
-          onClose();
-        }
-      }}
-    >
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="font-display text-base">
-            Add to {goal?.name}
-          </DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 pt-1">
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm select-none pointer-events-none">
-              N$
-            </span>
-            <Input
-              type="number"
-              step="0.01"
-              min="0.01"
-              placeholder="0.00"
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-              className="pl-9 input-focus h-10 font-mono text-sm"
-              autoFocus
-            />
-          </div>
-          {error && <p className="text-xs text-destructive">{error}</p>}
-          <div className="flex gap-2 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1"
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              className="flex-1"
-              disabled={contribute.isPending}
-            >
-              {contribute.isPending ? "Adding…" : "Add Contribution"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
+import { activePlan } from "../lib/savingsPlan";
+import type { SavingsDeposit, SavingsGoal } from "../types";
+import { formatCents, formatMoney } from "../types";
 
 // ─── Goal Progress Bar ────────────────────────────────────────────────────────
 
@@ -409,174 +142,67 @@ function GoalCard({
   );
 }
 
-// ─── Edit Goal Dialog ─────────────────────────────────────────────────────────
+// ─── Deposit History ──────────────────────────────────────────────────────────
 
-function EditGoalDialog({
-  goal,
-  onClose,
-}: {
-  goal: SavingsGoal | null;
-  onClose: () => void;
-}) {
-  const updateGoal = useUpdateSavingsGoal();
-  const [name, setName] = useState("");
-  const [targetStr, setTargetStr] = useState("");
-  const [targetDate, setTargetDate] = useState("");
-  const [color, setColor] = useState(PRESET_COLORS[0]);
-  const [error, setError] = useState("");
+function DepositHistory({ goalId }: { goalId: string }) {
+  const { data: deposits = [] } = useSavingsDeposits(goalId);
+  const remove = useRemoveSavingsDeposit();
+  const [removing, setRemoving] = useState<SavingsDeposit | null>(null);
+  if (deposits.length === 0) return null;
 
-  useEffect(() => {
-    if (goal) {
-      setName(goal.name);
-      setTargetStr((Number(goal.targetCents) / 100).toFixed(2));
-      setTargetDate(goal.targetDate ?? "");
-      setColor(goal.color);
-      setError("");
-    }
-  }, [goal]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!goal) return;
-    const target = Number.parseFloat(targetStr);
-    if (!name.trim()) {
-      setError("Please give your goal a name.");
-      return;
-    }
-    if (!targetStr || !Number.isFinite(target) || target <= 0) {
-      setError("Please enter a valid target amount greater than N$0.00");
-      return;
-    }
-    setError("");
-
-    try {
-      await updateGoal.mutateAsync({
-        id: goal.id,
-        input: {
-          name: name.trim(),
-          targetCents: BigInt(Math.round(target * 100)),
-          targetDate: targetDate || undefined,
-          color,
-        },
-      });
-      toast.success("Savings goal updated");
-      onClose();
-    } catch {
-      toast.error("Failed to update savings goal");
-    }
-  }
+  const day = (date: string) =>
+    new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
 
   return (
-    <Dialog open={!!goal} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md bg-card border-border shadow-premium">
-        <DialogHeader>
-          <DialogTitle className="font-display text-xl font-bold text-foreground">
-            Edit Savings Goal
-          </DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-5 pt-1">
-          <div>
-            <Label
-              htmlFor="edit-goal-name"
-              className="text-xs font-bold text-muted-foreground mb-1.5 block"
-            >
-              Goal Name
-            </Label>
-            <Input
-              id="edit-goal-name"
-              placeholder="e.g. New Laptop, Emergency Fund"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="input-focus h-10 text-sm"
-            />
-          </div>
-
-          <div>
-            <Label
-              htmlFor="edit-goal-target"
-              className="text-xs font-bold text-muted-foreground mb-1.5 block"
-            >
-              Target Amount
-            </Label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm select-none pointer-events-none">
-                N$
+    <section>
+      <h2 className="font-display text-xl font-bold tracking-tight mb-3">
+        What you moved
+      </h2>
+      <ul className="rounded-3xl border border-border bg-card divide-y divide-border">
+        {deposits.map((d) => (
+          <li key={d.id} className="flex items-center gap-3 pl-5 pr-2 py-2">
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-semibold tabular-nums">
+                {formatCents(d.amountCents)}
               </span>
-              <Input
-                id="edit-goal-target"
-                type="number"
-                step="0.01"
-                min="0.01"
-                placeholder="0.00"
-                value={targetStr}
-                onChange={(e) => setTargetStr(e.target.value)}
-                className="pl-9 input-focus h-10 font-mono text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <Label
-              htmlFor="edit-goal-date"
-              className="text-xs font-bold text-muted-foreground mb-1.5 block"
-            >
-              Target Date{" "}
-              <span className="text-muted-foreground normal-case font-normal tracking-normal">
-                (optional)
+              <span className="block text-sm text-muted-foreground">
+                {day(d.date)}
+                {d.amountCents < 0n && ", taken out"}
               </span>
-            </Label>
-            <Input
-              id="edit-goal-date"
-              type="date"
-              value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-              className="input-focus h-10 font-mono text-sm"
-            />
-          </div>
-
-          <div>
-            <Label className="text-xs font-bold text-muted-foreground mb-1.5 block">
-              Color
-            </Label>
-            <div className="flex flex-wrap gap-2.5">
-              {PRESET_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={color === c}
-                  onClick={() => setColor(c)}
-                  className={`w-8 h-8 rounded-full transition-spring ${
-                    color === c
-                      ? "ring-2 ring-offset-2 ring-foreground/60 scale-110"
-                      : "hover:scale-110"
-                  }`}
-                  style={{ backgroundColor: c }}
-                  aria-label={`Color ${c}`}
-                />
-              ))}
-            </div>
-          </div>
-
-          {error && (
-            <p className="text-xs text-destructive leading-relaxed">{error}</p>
-          )}
-
-          <div className="flex justify-end gap-3 pt-1">
+            </span>
             <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={updateGoal.isPending}
+              variant="ghost"
+              className="h-11 rounded-xl text-sm"
+              aria-label={`Remove ${formatCents(d.amountCents)} from ${day(d.date)}`}
+              onClick={() => setRemoving(d)}
             >
-              Cancel
+              Remove
             </Button>
-            <Button type="submit" disabled={updateGoal.isPending}>
-              {updateGoal.isPending ? "Saving…" : "Save Changes"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </li>
+        ))}
+      </ul>
+      <DeleteConfirmDialog
+        open={!!removing}
+        onOpenChange={(v) => !v && setRemoving(null)}
+        title="Remove this entry?"
+        description={`${removing ? formatMoney(removing.amountCents) : ""} comes off what you've saved here. Your bank isn't changed.`}
+        onConfirm={async () => {
+          if (!removing) return;
+          try {
+            await remove.mutateAsync(removing.id);
+            toast.success("Entry removed");
+            setRemoving(null);
+          } catch {
+            toast.error("Couldn't remove it. Check your connection.");
+          }
+        }}
+        isPending={remove.isPending}
+      />
+    </section>
   );
 }
 
@@ -585,7 +211,9 @@ function EditGoalDialog({
 export function SavingsGoalsPage() {
   const { data: goals = [], isLoading, isError, refetch } = useSavingsGoals();
   const deleteGoal = useDeleteSavingsGoal();
-  const [newGoalOpen, setNewGoalOpen] = useState(false);
+  const [creating, setCreating] = useState<"goal" | "plan" | null>(null);
+  const plan = activePlan(goals);
+  const others = goals.filter((g) => g !== plan);
   const [contributing, setContributing] = useState<SavingsGoal | null>(null);
   const [editing, setEditing] = useState<SavingsGoal | null>(null);
   const [deleting, setDeleting] = useState<SavingsGoal | null>(null);
@@ -605,13 +233,13 @@ export function SavingsGoalsPage() {
     <div className="p-4 md:p-6 space-y-5 max-w-5xl mx-auto">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <PageTitle
-          title="Savings goals"
-          sub="What you are saving for"
+          title="Savings"
+          sub="What you're putting aside"
           art="target"
         />
         <Button
           className="h-9 rounded-xl text-xs shadow-elevated"
-          onClick={() => setNewGoalOpen(true)}
+          onClick={() => setCreating("goal")}
         >
           New Goal
         </Button>
@@ -625,42 +253,88 @@ export function SavingsGoalsPage() {
             <Skeleton key={k} className="h-56 rounded-2xl" />
           ))}
         </div>
-      ) : goals.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 px-8 text-center rounded-2xl border border-dashed border-border bg-card/40 shadow-subtle">
-          <h3 className="font-display font-bold text-lg text-foreground mb-2 tracking-tight">
-            No savings goals yet
-          </h3>
-          <p className="text-sm text-muted-foreground max-w-xs mb-7 leading-relaxed">
-            Create a goal for something you're saving toward - a laptop, an
-            emergency fund, a trip - and track your progress over time.
-          </p>
-          <Button
-            className="rounded-xl h-10 shadow-elevated"
-            onClick={() => setNewGoalOpen(true)}
-          >
-            New Goal
-          </Button>
-        </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {goals.map((goal) => (
-            <GoalCard
-              key={goal.id}
-              goal={goal}
-              onContribute={setContributing}
-              onEdit={setEditing}
-              onDelete={setDeleting}
-            />
-          ))}
+        <div className="space-y-6">
+          {plan ? (
+            <div className="space-y-3">
+              <SavingsPlanCard />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  className="h-11 flex-1 rounded-2xl text-base"
+                  onClick={() => setContributing(plan)}
+                >
+                  Add an amount
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-11 rounded-2xl px-5 text-base"
+                  onClick={() => setEditing(plan)}
+                >
+                  Edit plan
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="h-11 rounded-2xl text-base hover:text-destructive"
+                  aria-label={`Delete ${plan.name}`}
+                  onClick={() => setDeleting(plan)}
+                >
+                  Delete
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-3xl bg-[#E1F3E8] dark:bg-[#12352A] p-5 space-y-4">
+              <div>
+                <h2 className="font-display text-xl font-bold tracking-tight">
+                  Save part of every salary
+                </h2>
+                <p className="text-base text-muted-foreground mt-1 max-w-prose">
+                  Pick an amount to reach and a share of your pay. The app works
+                  out how much to move each month and keeps count.
+                </p>
+              </div>
+              <Button
+                className="h-12 rounded-2xl px-6 text-base"
+                onClick={() => setCreating("plan")}
+              >
+                Set up a savings plan
+              </Button>
+            </div>
+          )}
+
+          {plan && <DepositHistory goalId={plan.id} />}
+
+          {others.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {others.map((goal) => (
+                <GoalCard
+                  key={goal.id}
+                  goal={goal}
+                  onContribute={setContributing}
+                  onEdit={setEditing}
+                  onDelete={setDeleting}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      <NewGoalDialog open={newGoalOpen} onOpenChange={setNewGoalOpen} />
-      <ContributeDialog
+      <GoalDialog
+        open={!!creating || !!editing}
+        goal={editing}
+        asPlan={creating === "plan"}
+        canPlan={!plan || editing?.id === plan.id}
+        onClose={() => {
+          setCreating(null);
+          setEditing(null);
+        }}
+      />
+      <SavingsDepositDialog
         goal={contributing}
         onClose={() => setContributing(null)}
       />
-      <EditGoalDialog goal={editing} onClose={() => setEditing(null)} />
       <DeleteConfirmDialog
         open={!!deleting}
         onOpenChange={(v) => !v && setDeleting(null)}

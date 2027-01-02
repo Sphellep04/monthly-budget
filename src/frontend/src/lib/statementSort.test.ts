@@ -95,3 +95,36 @@ describe("sorting a statement", () => {
     expect(budgetFor({ ...airtime, category: "Cash" }, budgets)).toBeNull();
   });
 });
+
+describe("transfers with a savings plan", () => {
+  const sorted = (
+    label: string,
+    date: string,
+    deposits: { date: string; amountCents: bigint }[] = [],
+  ) =>
+    sortStatement(
+      [line({ kind: "transfer", label, date, posted: date })],
+      [],
+      [],
+      [],
+      { plan: { startDate: "2026-03-26" }, deposits },
+    )[0];
+
+  it("ticks a move to savings from the plan's first month", () => {
+    expect(sorted("Transfer To Savings", "2026-03-26").include).toBe(true);
+    expect(sorted("Transfer To Savings", "2026-02-26").include).toBe(false);
+    expect(sorted("Transfer To Cheque", "2026-03-26").include).toBe(false);
+  });
+
+  it("doesn't count one that was already added by hand", () => {
+    const byHand = [{ date: "2026-03-27", amountCents: 10000n }];
+    expect(sorted("Transfer To Savings", "2026-03-26", byHand)).toMatchObject({
+      duplicate: true,
+      include: false,
+    });
+    const takenOut = [{ date: "2026-03-27", amountCents: -10000n }];
+    expect(
+      sorted("Transfer To Savings", "2026-03-26", takenOut).duplicate,
+    ).toBe(false);
+  });
+});

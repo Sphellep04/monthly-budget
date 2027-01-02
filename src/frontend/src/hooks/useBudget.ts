@@ -24,8 +24,15 @@ import {
   removePendingExpense,
   runExclusiveFlush,
 } from "../lib/expenseOutbox";
+import { toLocalISODate } from "../lib/localDate";
 import { shiftMonth } from "../lib/monthMath";
 import { isConnectionError } from "../lib/network";
+import {
+  type PlanStatus,
+  type SavingsPlan,
+  activePlan,
+  planStatus,
+} from "../lib/savingsPlan";
 import { budgetFor } from "../lib/statementSort";
 import type {
   Account,
@@ -49,6 +56,7 @@ import type {
   RecurringIncomeInput,
   RecurringTemplate,
   RecurringTemplateInput,
+  SavingsDeposit,
   SavingsGoal,
   SavingsGoalInput,
   UpcomingBill,
@@ -315,6 +323,7 @@ export interface StatementImport {
     category: string;
   }[];
   incomes: IncomeInput[];
+  deposits: SavingsDeposit[];
 }
 
 /** Files each expense under its month's budget, making any that are missing. */
@@ -322,7 +331,7 @@ export function useImportStatement() {
   const queryClient = useQueryClient();
   const { actor } = useActorOrMock();
   return useMutation({
-    mutationFn: async ({ expenses, incomes }: StatementImport) => {
+    mutationFn: async ({ expenses, incomes, deposits }: StatementImport) => {
       if (!actor) throw new Error("Actor not ready");
       const byMonth = new Map<string, StatementImport["expenses"]>();
       for (const e of expenses) {
@@ -369,6 +378,8 @@ export function useImportStatement() {
           });
         }
       }
+      // First, as these are safe to send again if the next step fails.
+      await actor.addSavingsDeposits(deposits);
       await actor.importTransactions(filed, incomes);
     },
     // Even after a failure, so a retry sees what was already saved.
@@ -1518,21 +1529,64 @@ export function useDeleteSavingsGoal() {
   });
 }
 
-export function useContributeSavingsGoal() {
+export function useSavingsDeposits(goalId?: string) {
+  const { actor, isFetching } = useActorOrMock();
+  return useQuery<SavingsDeposit[]>({
+    // Under "savings-goals", so both refresh together.
+    queryKey: ["savings-goals", "deposits", goalId],
+    queryFn: async () => {
+      if (!actor || !goalId) throw new Error("Actor not ready");
+      return actor.listSavingsDeposits(goalId);
+    },
+    enabled: !!actor && !isFetching && !!goalId,
+  });
+}
+
+export function useAddSavingsDeposit() {
   const queryClient = useQueryClient();
   const { actor } = useActorOrMock();
   return useMutation({
-    mutationFn: async ({
-      id,
-      amountCents,
-    }: { id: string; amountCents: bigint }) => {
+    mutationFn: async (deposit: SavingsDeposit) => {
       if (!actor) throw new Error("Actor not ready");
-      return actor.contributeSavingsGoal(id, amountCents);
+      return actor.addSavingsDeposits([deposit]);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
     },
   });
+}
+
+export function useRemoveSavingsDeposit() {
+  const queryClient = useQueryClient();
+  const { actor } = useActorOrMock();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      if (!actor) throw new Error("Actor not ready");
+      return actor.removeSavingsDeposit(id);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
+    },
+  });
+}
+
+/** The savings plan, if there is one, and how it's going today. */
+export function useSavingsPlan(): {
+  plan: SavingsPlan | null;
+  status: PlanStatus | null;
+} {
+  const { data: goals } = useSavingsGoals();
+  const plan = activePlan(goals ?? []);
+  const today = toLocalISODate();
+  const now = new Date();
+  const back = shiftMonth(now.getFullYear(), now.getMonth() + 1, -3);
+  const recent = `${back.year}-${String(back.month).padStart(2, "0")}-01`;
+  const from = plan && plan.startDate < recent ? plan.startDate : recent;
+  const income = useIncomeInRange(`${from.slice(0, 7)}-01`, today, !!plan);
+  return {
+    plan,
+    status: plan && income.data ? planStatus(plan, income.data, today) : null,
+  };
 }
 
 export function useAllBudgets() {

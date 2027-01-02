@@ -15,6 +15,8 @@ import {
   useImportStatement,
   useIncomeInRange,
   useLearnCategoryRule,
+  useSavingsDeposits,
+  useSavingsGoals,
 } from "../hooks/useBudget";
 import {
   type Statement,
@@ -30,6 +32,7 @@ import { parseExpensesCsv } from "../lib/csvImport";
 import { toLocalISODate } from "../lib/localDate";
 import { parseExpensesOfx } from "../lib/ofxImport";
 import { PdfPasswordError, readPdf } from "../lib/readPdf";
+import { activePlan } from "../lib/savingsPlan";
 import {
   type SortedLine,
   ruleKeyword,
@@ -146,6 +149,7 @@ export function StatementPage() {
   const [learned, setLearned] = useState<Map<string, string>>(new Map());
   const [open, setOpen] = useState<string | null>(UNPLANNED_CATEGORY);
   const [saved, setSaved] = useState(0);
+  const depositIds = useRef(new Map<number, string>());
 
   const { data: custom = [] } = useCategories();
   const rules = useCategoryRules();
@@ -156,17 +160,29 @@ export function StatementPage() {
   const end = statement ? shiftDays(statement.end, 31) : "";
   const expenses = useGetExpensesInRange(start, end, !!statement && !lines);
   const incomes = useIncomeInRange(start, end, !!statement && !lines);
+  const goals = useSavingsGoals();
+  const plan = activePlan(goals.data ?? []);
+  const deposits = useSavingsDeposits(plan?.id);
   const importStatement = useImportStatement();
   const learnRule = useLearnCategoryRule();
 
   // Sort once everything it's checked against has arrived.
   useEffect(() => {
     if (!statement || lines || !rules.data) return;
-    if (!expenses.data || !incomes.data) return;
+    if (!expenses.data || !incomes.data || !goals.data) return;
+    if (plan && !deposits.data) return;
     if (expenses.isPlaceholderData || incomes.isPlaceholderData) return;
     if (expenses.isFetching || incomes.isFetching) return;
+    // Goals may still be the copy kept on the device.
+    if (goals.isFetching || deposits.isFetching) return;
     setLines(
-      sortStatement(statement.lines, rules.data, expenses.data, incomes.data),
+      sortStatement(
+        statement.lines,
+        rules.data,
+        expenses.data,
+        incomes.data,
+        plan && deposits.data ? { plan, deposits: deposits.data } : null,
+      ),
     );
   }, [
     statement,
@@ -174,10 +190,15 @@ export function StatementPage() {
     rules.data,
     expenses.data,
     incomes.data,
+    goals.data,
+    plan,
+    deposits.data,
     expenses.isPlaceholderData,
     incomes.isPlaceholderData,
     expenses.isFetching,
     incomes.isFetching,
+    goals.isFetching,
+    deposits.isFetching,
   ]);
 
   const categories = useMemo(
@@ -191,7 +212,18 @@ export function StatementPage() {
     [custom],
   );
 
+  /** Moves between own accounts, which count towards the savings plan. */
+  const isSaving = (l: SortedLine) => !!plan && l.kind === "transfer";
+
+  /** The same id on every try, so a retry can't add a deposit twice. */
+  function depositId(line: number): string {
+    const id = depositIds.current.get(line) ?? crypto.randomUUID();
+    depositIds.current.set(line, id);
+    return id;
+  }
+
   function reset() {
+    depositIds.current.clear();
     setStatement(null);
     setLines(null);
     setLocked(null);
@@ -273,7 +305,9 @@ export function StatementPage() {
   }
 
   async function handleSave() {
-    const chosen = lines?.filter((l) => l.include) ?? [];
+    const ticked = lines?.filter((l) => l.include) ?? [];
+    const moves = ticked.filter(isSaving);
+    const chosen = ticked.filter((l) => !isSaving(l));
     try {
       await importStatement.mutateAsync({
         expenses: chosen.filter((l) => l.direction === "out"),
@@ -284,6 +318,15 @@ export function StatementPage() {
             amountCents: l.amountCents,
             date: l.date,
           })),
+        deposits: plan
+          ? moves.map((l) => ({
+              id: depositId(l.id),
+              goalId: plan.id,
+              date: l.date,
+              amountCents:
+                l.direction === "out" ? l.amountCents : -l.amountCents,
+            }))
+          : [],
       });
     } catch {
       toast.error("Couldn't save the statement", {
@@ -296,7 +339,7 @@ export function StatementPage() {
       if (category !== UNPLANNED_CATEGORY)
         learnRule.mutate({ keyword, category });
     }
-    setSaved(chosen.length);
+    setSaved(ticked.length);
     window.scrollTo({ top: 0 });
   }
 
@@ -356,7 +399,8 @@ export function StatementPage() {
   // ── Choose a file ──
   if (!statement || !lines) {
     const loadFailed =
-      !!statement && (expenses.isError || incomes.isError || rules.isError);
+      !!statement &&
+      [expenses, incomes, rules, goals, deposits].some((q) => q.isError);
     return (
       <div className={shell}>
         <PageTitle
@@ -377,6 +421,8 @@ export function StatementPage() {
                 expenses.refetch();
                 incomes.refetch();
                 rules.refetch();
+                goals.refetch();
+                if (plan) deposits.refetch();
               }}
             >
               Try again
@@ -450,7 +496,10 @@ export function StatementPage() {
 
   // ── Check and save ──
   const chosen = lines.filter((l) => l.include);
-  const out = lines.filter((l) => l.direction === "out" && !l.duplicate);
+  const savings = lines.filter((l) => isSaving(l) && !l.duplicate);
+  const out = lines.filter(
+    (l) => l.direction === "out" && !l.duplicate && !isSaving(l),
+  );
   const groups = categories
     .map((name) => ({ name, lines: out.filter((l) => l.category === name) }))
     .filter((g) => g.lines.length > 0)
@@ -461,7 +510,9 @@ export function StatementPage() {
           ? 1
           : Number(sum(b.lines) - sum(a.lines)),
     );
-  const incomeLines = lines.filter((l) => l.direction === "in" && !l.duplicate);
+  const incomeLines = lines.filter(
+    (l) => l.direction === "in" && !l.duplicate && !isSaving(l),
+  );
   const duplicates = lines.filter((l) => l.duplicate);
   const toSort = out.filter((l) => l.category === UNPLANNED_CATEGORY).length;
 
@@ -479,6 +530,7 @@ export function StatementPage() {
           <span className="block text-base truncate">{l.label}</span>
           <span className="block text-sm text-muted-foreground">
             {shortDate(l.date)}
+            {isSaving(l) && l.direction === "in" && ", taken out"}
           </span>
         </span>
         <span
@@ -490,7 +542,7 @@ export function StatementPage() {
           {formatCents(l.amountCents)}
         </span>
       </div>
-      {l.direction === "out" && !l.duplicate && (
+      {l.direction === "out" && !l.duplicate && !isSaving(l) && (
         <select
           value={l.category}
           onChange={(e) => moveTo(l, e.target.value)}
@@ -608,6 +660,21 @@ export function StatementPage() {
                 />,
               ),
             )}
+          </ul>
+        </section>
+      )}
+
+      {plan && savings.length > 0 && (
+        <section>
+          <h2 className="font-display text-xl font-bold tracking-tight">
+            Between your accounts
+          </h2>
+          <p className="text-base text-muted-foreground mt-1 mb-3">
+            Tick the ones that went to or from {plan.name}. They don't count as
+            spending.
+          </p>
+          <ul className="rounded-3xl border border-border bg-card divide-y divide-border overflow-hidden">
+            {savings.map(renderLine)}
           </ul>
         </section>
       )}

@@ -21,6 +21,7 @@ import type {
   RecurringIncomeInput,
   RecurringTemplate,
   RecurringTemplateInput,
+  SavingsDeposit,
   SavingsGoal,
   SavingsGoalInput,
   UpcomingBill,
@@ -70,6 +71,8 @@ export interface BulkCreateExpensesInput {
 
 /** Contract implemented by supabaseBackend.ts and consumed by useBudget.ts / useTemplates.ts. */
 export interface Backend {
+  /** All or none. Sending a deposit's id again doesn't add it twice. */
+  addSavingsDeposits(deposits: SavingsDeposit[]): Promise<void>;
   applyBudgetTemplate(
     templateId: string,
     year: bigint,
@@ -77,10 +80,6 @@ export interface Backend {
   ): Promise<Budget[]>;
   applyRecurringIncomes(year: bigint, month: bigint): Promise<Income[]>;
   applyRecurringTemplates(year: bigint, month: bigint): Promise<Expense[]>;
-  contributeSavingsGoal(
-    id: string,
-    amountCents: bigint,
-  ): Promise<SavingsGoal | null>;
 
   createAccount(input: AccountInput): Promise<Account>;
   createBillPayment(input: BillPaymentInput): Promise<BillPayment>;
@@ -177,7 +176,9 @@ export interface Backend {
   listNotes(): Promise<Note[]>;
   listRecurringIncomes(): Promise<RecurringIncome[]>;
   listRecurringTemplates(budgetId: bigint): Promise<RecurringTemplate[]>;
+  listSavingsDeposits(goalId: string): Promise<SavingsDeposit[]>;
   listSavingsGoals(): Promise<SavingsGoal[]>;
+  removeSavingsDeposit(id: string): Promise<void>;
 
   searchExpenses(
     startDate: string,
