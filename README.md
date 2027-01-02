@@ -12,6 +12,10 @@ A budgeting app that reads your bank statement, tells you where the money went, 
 
 ![The report on a computer](docs/screenshots/desktop-report.webp)
 
+The PDF it makes:
+
+<img src="docs/screenshots/report-pdf.webp" width="420" alt="First page of the PDF report, with the logo, main figures, a chart and each budget against its limit">
+
 These are screenshots of the running app, filled with made-up figures.
 
 ---
@@ -22,7 +26,7 @@ These are screenshots of the running app, filled with made-up figures.
 
 - **Home** - what's left to spend, how much that is a day, your pace through the month and the next bill
 - **Monthly budgets** - a limit, colour and picture for each category. Copy last month's in one tap, carry unused room over, or add your own categories
-- **Report** - a month, 3 months, a year or your own dates. Tap any bar, slice or place and the rest of the report follows. Exports to CSV and prints
+- **Report** - a month, 3 months, a year or your own dates. Tap any bar, slice or place and the rest of the report follows. Saves as a designed PDF, or an Excel workbook with live totals
 - **Monthly review** - says where the money is going wrong (payday spending, fees, cash, eating out), what a change is worth, and suggests limits for next month. Plain rules on your own figures, no AI service
 - **Year in review and charts** - the months side by side, and trends per budget
 

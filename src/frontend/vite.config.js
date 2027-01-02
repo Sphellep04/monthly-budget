@@ -58,7 +58,15 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,webp}"],
         // Only README readers need these, not the app.
-        globIgnores: ["screenshots/**"],
+        // The PDF and Excel writers are big, so they wait until one is made.
+        globIgnores: [
+          "screenshots/**",
+          "**/reportPdf-*.js",
+          "**/reportExcel-*.js",
+          "**/html2canvas*.js",
+          "**/purify*.js",
+          "**/index.es-*.js",
+        ],
         runtimeCaching: [
           {
             // Data requests must always hit the network live - a stale cached
@@ -67,6 +75,15 @@ export default defineConfig({
             // this rule intentionally does not cache.
             urlPattern: /^https:\/\/[^/]+\.supabase\.co\/.*/i,
             handler: "NetworkOnly",
+          },
+          {
+            urlPattern: /\/assets\/report(Pdf|Excel)-.*\.js$|\/export\//i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "report-files-cache",
+              expiration: { maxEntries: 6 },
+              cacheableResponse: { statuses: [200] },
+            },
           },
           {
             // The PDF reader for bank statements (over 1 MB) is only fetched

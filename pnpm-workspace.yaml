@@ -2,6 +2,7 @@ packages:
   - src/**/*
 allowBuilds:
   '@biomejs/biome': true
+  core-js: false
   esbuild: true
   tesseract.js: true
 onlyBuiltDependencies:
