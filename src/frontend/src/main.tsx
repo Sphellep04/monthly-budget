@@ -4,7 +4,10 @@ import { ThemeProvider } from "next-themes";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import { keepUpToDate } from "./lib/appUpdate";
 import { createIndexedDbPersister } from "./lib/queryPersister";
+
+keepUpToDate();
 
 const SEVEN_DAYS_MS = 1000 * 60 * 60 * 24 * 7;
 

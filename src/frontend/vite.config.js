@@ -14,6 +14,11 @@ export default defineConfig({
         manualChunks: {
           charts: ["recharts"],
         },
+        // The picture reader asks for its language file by this exact name.
+        assetFileNames: (file) =>
+          file.names.some((name) => name.endsWith(".traineddata.gz"))
+            ? "assets/eng.traineddata.gz"
+            : "assets/[name]-[hash][extname]",
       },
     },
   },
@@ -66,6 +71,9 @@ export default defineConfig({
           "**/html2canvas*.js",
           "**/purify*.js",
           "**/index.es-*.js",
+          // So does the picture reader.
+          "**/tesseract-core-*.js",
+          "**/worker.min-*.js",
         ],
         runtimeCaching: [
           {
@@ -97,16 +105,14 @@ export default defineConfig({
             },
           },
           {
-            // Tesseract.js fetches its OCR engine (wasm core) and trained
-            // language data from a CDN at runtime - several MB on first scan.
-            // Cache them so repeat scans, including offline ones, don't re-fetch.
+            // The picture reader, so receipts can be read offline.
             urlPattern:
-              /^https:\/\/(cdn\.jsdelivr\.net\/npm\/tesseract\.js-core|tessdata\.projectnaptha\.com)\/.*/i,
+              /\/assets\/(tesseract-core|worker\.min|eng\.traineddata).*$/i,
             handler: "CacheFirst",
             options: {
-              cacheName: "tesseract-ocr-cache",
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
+              cacheName: "picture-reader-cache",
+              expiration: { maxEntries: 6 },
+              cacheableResponse: { statuses: [200] },
             },
           },
         ],

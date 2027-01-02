@@ -35,8 +35,8 @@ These are screenshots of the running app, filled with made-up figures.
 
 - **Bank statements** - open an FNB Namibia PDF, or CSV and OFX from any bank. It sorts every transaction, skips what's already in the app, checks the total against the closing balance and remembers your corrections
 - **Screenshots** - pick one or more pictures of the list in the FNB app and every transaction in them is read, without counting overlaps twice
-- **Quick add** - paste a bank SMS, or a screenshot of one, and the amount, date and shop are filled in for you to check
-- **Receipts** - take a photo and the total and each item are read, and checked against the amount. If the payment is already in the app, the receipt joins it
+- **Quick add** - add a receipt photo, a screenshot or a bank SMS, and the amount, date and shop are filled in for you to check
+- **Receipts** - take one or more photos of a purchase, such as the till slip and the card slip. The total and each item are read, and checked against each other. If the payment is already in the app, the receipt joins it
 - **Recurring bills and income** - added by themselves every month, quarter or year
 - **Learns as you go** - a shop you've sorted once is sorted for you next time. One expense can also be split over several budgets
 

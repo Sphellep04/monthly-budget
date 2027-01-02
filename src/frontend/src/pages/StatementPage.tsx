@@ -36,9 +36,10 @@ import { PdfPasswordError, readPdf } from "../lib/readPdf";
 import { daysInclusive } from "../lib/report";
 import { activePlan } from "../lib/savingsPlan";
 import {
+  clearHandedOver,
+  handedOver,
   readScreenshots,
   screenshotStatement,
-  takeHandedOver,
 } from "../lib/screenshot";
 import {
   type SortedLine,
@@ -146,7 +147,8 @@ export function StatementPage() {
   const [error, setError] = useState<string | null>(null);
   const [locked, setLocked] = useState<{ data: ArrayBuffer } | null>(null);
   const [password, setPassword] = useState("");
-  const [statement, setStatement] = useState<Statement | null>(takeHandedOver);
+  const [statement, setStatement] = useState<Statement | null>(handedOver);
+  useEffect(clearHandedOver, []);
   const [lines, setLines] = useState<SortedLine[] | null>(null);
   const [learned, setLearned] = useState<Map<string, string>>(new Map());
   const [open, setOpen] = useState<string | null>(UNPLANNED_CATEGORY);
@@ -271,7 +273,11 @@ export function StatementPage() {
     if (pictures.length > 0) {
       setBusy(true);
       try {
-        const { lines: found } = await readScreenshots(pictures);
+        const { openReader } = await import("../lib/readImage");
+        const reader = await openReader();
+        const found = await readScreenshots(reader, pictures).finally(
+          reader.close,
+        );
         if (found.length > 0) setStatement(screenshotStatement(found));
         else
           setError(
@@ -279,7 +285,7 @@ export function StatementPage() {
           );
       } catch {
         setError(
-          "Couldn't read that picture. Check your connection and try again.",
+          "The picture reader couldn't start. Close the app fully, open it again and try once more.",
         );
       } finally {
         setBusy(false);
