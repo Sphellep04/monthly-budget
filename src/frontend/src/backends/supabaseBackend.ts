@@ -343,6 +343,8 @@ interface SavingsGoalRow {
   saved_cents: string;
   target_date: string | null;
   color: string;
+  save_percent?: number | string | null;
+  start_date?: string | null;
   created_at: string;
   completed_at: string | null;
 }
@@ -356,6 +358,8 @@ function mapSavingsGoal(row: SavingsGoalRow): SavingsGoal {
     savedCents: BigInt(row.saved_cents),
     targetDate: row.target_date ?? undefined,
     color: row.color,
+    savePercent: row.save_percent ? Number(row.save_percent) : undefined,
+    startDate: row.start_date ?? undefined,
     createdAt: toEpochMs(row.created_at),
     completedAt: row.completed_at ? toEpochMs(row.completed_at) : undefined,
   };
@@ -918,36 +922,17 @@ export function createSupabaseBackend(userId: string): Backend {
       return mapExpenses(changed);
     },
 
-    async contributeSavingsGoal(id, amountCents) {
-      const goalRow = unwrapNullable(
-        await supabase
-          .from("savings_goals")
-          .select("*")
-          .eq("owner", userId)
-          .eq("id", id)
-          .maybeSingle(),
-      ) as SavingsGoalRow | null;
-      if (!goalRow) return null;
-
-      const savedCents = BigInt(goalRow.saved_cents) + amountCents;
-      const isComplete = savedCents >= BigInt(goalRow.target_cents);
-      const completedAt = isComplete
-        ? (goalRow.completed_at ?? new Date().toISOString())
-        : null;
-
-      const updated = unwrap(
-        await supabase
-          .from("savings_goals")
-          .update({
-            saved_cents: savedCents.toString(),
-            completed_at: completedAt,
-          })
-          .eq("owner", userId)
-          .eq("id", id)
-          .select()
-          .single(),
-      ) as SavingsGoalRow;
-      return mapSavingsGoal(updated);
+    async addSavingsDeposits(deposits) {
+      if (deposits.length === 0) return;
+      const { error } = await supabase.rpc("add_savings_deposits", {
+        deposits: deposits.map((d) => ({
+          id: d.id,
+          goal_id: d.goalId,
+          date: d.date,
+          amount_cents: d.amountCents.toString(),
+        })),
+      });
+      if (error) throw new Error(error.message);
     },
 
     async createAccount(input: AccountInput) {
@@ -1251,6 +1236,8 @@ export function createSupabaseBackend(userId: string): Backend {
             saved_cents: "0",
             target_date: input.targetDate ?? null,
             color: input.color,
+            save_percent: input.savePercent ?? null,
+            start_date: input.startDate ?? null,
           })
           .select()
           .single(),
@@ -1453,6 +1440,7 @@ export function createSupabaseBackend(userId: string): Backend {
         billPayments,
         incomes,
         savingsGoals,
+        savingsDeposits,
         budgetTemplates,
         budgetTemplateCategories,
         notes,
@@ -1468,6 +1456,7 @@ export function createSupabaseBackend(userId: string): Backend {
         readAll("bill_payments"),
         readAll("incomes"),
         readAll("savings_goals"),
+        readAll("savings_deposits"),
         readAll("budget_templates"),
         readAll("budget_template_categories"),
         readAll("notes"),
@@ -1492,6 +1481,7 @@ export function createSupabaseBackend(userId: string): Backend {
           billPayments,
           incomes,
           savingsGoals,
+          savingsDeposits,
           budgetTemplates,
           budgetTemplateCategories,
           notes,
@@ -2115,6 +2105,37 @@ export function createSupabaseBackend(userId: string): Backend {
         .map(mapRecurringTemplate);
     },
 
+    async listSavingsDeposits(goalId) {
+      const rows = await fetchAllPages<{
+        id: string;
+        goal_id: string;
+        date: string;
+        amount_cents: string | number;
+      }>((from, to) =>
+        supabase
+          .from("savings_deposits")
+          .select("*", { count: "exact" })
+          .eq("owner", userId)
+          .eq("goal_id", goalId)
+          .order("date", { ascending: false })
+          .order("id")
+          .range(from, to),
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        goalId: r.goal_id,
+        date: r.date,
+        amountCents: BigInt(r.amount_cents),
+      }));
+    },
+
+    async removeSavingsDeposit(id) {
+      const { error } = await supabase.rpc("remove_savings_deposit", {
+        deposit_id: id,
+      });
+      if (error) throw new Error(error.message);
+    },
+
     async listSavingsGoals() {
       const rows = unwrap(
         await supabase.from("savings_goals").select("*").eq("owner", userId),
@@ -2371,6 +2392,8 @@ export function createSupabaseBackend(userId: string): Backend {
           target_cents: input.targetCents.toString(),
           target_date: input.targetDate ?? null,
           color: input.color,
+          save_percent: input.savePercent ?? null,
+          start_date: input.startDate ?? null,
         })
         .eq("owner", userId)
         .eq("id", id)

@@ -14,6 +14,7 @@ import { PaceCard } from "../components/PaceCard";
 import { QueryErrorState } from "../components/QueryErrorState";
 import { RecentTransactions } from "../components/RecentTransactions";
 import { SavingsFloorCard } from "../components/SavingsFloorCard";
+import { SavingsPlanCard } from "../components/SavingsPlanCard";
 import { TopInsightBanner } from "../components/TopInsightBanner";
 import { useActorOrMock } from "../hooks/useActorOrMock";
 import { useMonthlySummary, useUserSettings } from "../hooks/useBudget";
@@ -190,6 +191,7 @@ export function DashboardPage() {
       />
 
       <div className="px-5 md:px-1 pt-7 pb-8 space-y-8">
+        {isCurrentMonth && <SavingsPlanCard onHome />}
         <section>
           <div className="flex items-baseline justify-between mb-3.5">
             <h2 className="font-display text-2xl font-bold text-foreground tracking-tight">

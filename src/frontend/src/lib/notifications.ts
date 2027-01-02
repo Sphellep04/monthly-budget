@@ -14,6 +14,8 @@ export interface NotificationInput {
   alertThreshold: number;
   bills: UpcomingBill[];
   topInsight: Insight | null;
+  /** Savings that should have been moved by now. */
+  savings?: { date: string; amountCents: number } | null;
 }
 
 /**
@@ -26,6 +28,16 @@ export function computeNotifications(
 ): NotificationItem[] {
   const { budgetSummaries, alertThreshold, bills, topInsight } = input;
   const items: NotificationItem[] = [];
+
+  if (input.savings) {
+    items.push({
+      // Dated, so dismissing one month's doesn't hide the next.
+      id: `savings-${input.savings.date}`,
+      title: `Move ${formatCents(input.savings.amountCents)} to savings`,
+      body: "Your savings day has come. Do it before you spend.",
+      severity: "warning",
+    });
+  }
 
   for (const s of budgetSummaries) {
     const status = getBudgetStatus(s, alertThreshold);

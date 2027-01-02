@@ -20,6 +20,7 @@ A personal finance app for tracking monthly budgets and expenses. Built with a R
 - **Accounts & net worth** - track checking, savings, credit card, loan, and investment balances in one place
 - **Debt payoff planning** - avalanche/snowball payoff simulator with an extra-payment slider
 - **Savings goals** - set named targets (e.g. "New Laptop") and track contributions toward them
+- **Savings plan** - put a share of every salary towards a yearly target; the app works out the amount, reminds you on the day, and counts transfers to savings from your bank statement
 - **Net savings** - real income-minus-expenses figure on the Dashboard, alongside budget utilization
 - **Bill reminders** - optional browser notifications for bills due within 3 days
 - **Backup & restore** - export/import all your data as a JSON file

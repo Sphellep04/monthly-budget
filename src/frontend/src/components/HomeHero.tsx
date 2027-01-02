@@ -152,7 +152,7 @@ export function HomeHero({
             value={whole(summary?.totalSpentCents ?? 0n)}
           />
           <HeroStat
-            label="Saved"
+            label="Kept"
             value={incomeCents > 0n ? whole(savedCents) : "-"}
           />
         </div>

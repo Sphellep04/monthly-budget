@@ -9,6 +9,7 @@ import {
   useGetExpensesInRange,
   useIncomeInRange,
   useListBudgets,
+  useSavingsPlan,
 } from "../hooks/useBudget";
 import { artFor } from "../lib/categoryStyle";
 import {
@@ -59,6 +60,7 @@ export function MonthReview({ year, month }: { year: number; month: number }) {
   const expenses = useGetExpensesInRange(start, end);
   const income = useIncomeInRange(start, end);
   const allBudgets = useAllBudgets();
+  const savePercent = useSavingsPlan().plan?.savePercent ?? 0;
   const applyLimits = useApplySuggestedLimits();
 
   // Late in the month, plan the next one; otherwise the one we're in.
@@ -123,9 +125,10 @@ export function MonthReview({ year, month }: { year: number; month: number }) {
       limits: suggestLimits(
         finished.map((m) => m.expenses),
         monthlyIncome,
+        Math.max(10, savePercent) / 100,
       ),
     };
-  }, [expenses.data, income.data, allBudgets.data, year, month]);
+  }, [expenses.data, income.data, allBudgets.data, savePercent, year, month]);
 
   if (expenses.isError || income.isError || allBudgets.isError) {
     return (
