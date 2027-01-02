@@ -1,43 +1,53 @@
 # BudgetWise
 
-A personal finance app for tracking monthly budgets and expenses. Built with a React + TypeScript frontend backed by Supabase (Postgres + Auth + Storage), deployed on Cloudflare.
+A budgeting app that reads your bank statement, tells you where the money went, and helps you save a share of every salary. It installs on a phone, works offline and is built for how people bank in Namibia.
+
+![BudgetWise on a computer: what is left to spend, the savings plan and budgets](docs/screenshots/desktop-home.webp)
+
+| Home | Savings plan | Bank statement |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home.webp" width="250" alt="Home, with the amount left to spend this month"> | <img src="docs/screenshots/savings.webp" width="250" alt="A savings plan with one block filled for each payday"> | <img src="docs/screenshots/statement.webp" width="250" alt="A bank statement sorted into categories, ready to save"> |
+| **Monthly review** | **Report** | **Dark mode** |
+| <img src="docs/screenshots/review.webp" width="250" alt="The review, listing where spending is going wrong"> | <img src="docs/screenshots/report.webp" width="250" alt="The report, with spending, income and averages"> | <img src="docs/screenshots/dark.webp" width="250" alt="Home in dark mode"> |
+
+![The report on a computer](docs/screenshots/desktop-report.webp)
+
+These are screenshots of the running app, filled with made-up figures.
 
 ---
 
-## Features
+## What it does
 
-- **Home at a glance** - what's left to spend, how much that is a day, your pace through the month, and the next bill
-- **Monthly budgets** - create, edit and delete budgets with limits; each has its own colour and picture
-- **Copy last month** - set up next month's budgets in one tap, before it starts
-- **Custom categories** - add your own budget categories alongside the built-in list
-- **Budget rollover** - opt in per budget to carry unused room into the next month
-- **Expense logging** - add, edit, move to another budget, and delete expenses, with photo receipts
-- **Split transactions** - divide a single expense across multiple budgets
-- **Receipt scanning (OCR)** - snap a photo of a receipt and the amount is auto-filled via on-device OCR
-- **Receipt gallery** - browse every scanned/attached receipt in one place
-- **Income tracking** - log salary and other income sources per month
-- **Recurring templates & income** - expenses and income that auto-apply monthly, quarterly, or annually
-- **Accounts & net worth** - track checking, savings, credit card, loan, and investment balances in one place
-- **Debt payoff planning** - avalanche/snowball payoff simulator with an extra-payment slider
-- **Savings goals** - set named targets (e.g. "New Laptop") and track contributions toward them
-- **Savings plan** - put a share of every salary towards a yearly target; the app works out the amount, reminds you on the day, and counts transfers to savings from your bank statement
-- **Net savings** - real income-minus-expenses figure on the Dashboard, alongside budget utilization
-- **Bill reminders** - optional browser notifications for bills due within 3 days
-- **Backup & restore** - export/import all your data as a JSON file
-- **Bank statements** - open an FNB Namibia PDF (or CSV/OFX) and it sorts every transaction into categories, skips what's already in the app, checks the total against the closing balance and remembers your corrections. The file is read on the device and never uploaded
-- **Monthly review** - says where the money is going wrong (payday spending, fees, cash, eating out, categories above normal), what a change is worth, and suggests limits for the next month. Plain rules on your own figures, no AI service
-- **Import into one budget** - bulk-add expenses from CSV (handles a few header rows before the real columns, and separate Debit/Credit columns) or OFX/QFX, or download a month's breakdown as CSV
-- **Quick Add** - paste a bank SMS/push notification (or a screenshot of one) and the amount, date, and merchant are pulled out automatically for you to check before saving; nothing about the image itself is stored, only the extracted text
-- **Auto-categorization** - expenses get a suggested budget from the merchant name, learning from the categories you actually pick so it gets better with use
-- **Undo on delete** - deleting an expense or category shows a brief Undo toast instead of deleting instantly
-- **Interactive report** - a month, 3 months, a year or your own dates. Spending over time, share by budget, spending against limits, running total against the period before, days of the week, top places and a month-by-month grid. Tap any bar, slice or place and the rest of the report follows. Exports to CSV and prints
-- **Spending insights and alerts** - patterns in your spending, and a warning when a budget is nearly used up or over
-- **Year in review and charts** - every month of the year side by side, and trends per budget
-- **Dark / light / system theme** - toggle in Settings
-- **PWA support** - install to your phone or desktop home screen for a native app feel
-- **Offline support** - your last synced data renders instantly with no connection; new expenses queue on-device and sync automatically once you're back online
-- **Password reset** - "Forgot password?" on the sign-in screen sends a reset link
-- **Account deletion** - permanently delete your account and every budget, expense, and other record tied to it, from Settings
+### See where you stand
+
+- **Home** - what's left to spend, how much that is a day, your pace through the month and the next bill
+- **Monthly budgets** - a limit, colour and picture for each category. Copy last month's in one tap, carry unused room over, or add your own categories
+- **Report** - a month, 3 months, a year or your own dates. Tap any bar, slice or place and the rest of the report follows. Exports to CSV and prints
+- **Monthly review** - says where the money is going wrong (payday spending, fees, cash, eating out), what a change is worth, and suggests limits for next month. Plain rules on your own figures, no AI service
+- **Year in review and charts** - the months side by side, and trends per budget
+
+### Fill it in quickly
+
+- **Bank statements** - open an FNB Namibia PDF, or CSV and OFX from any bank. It sorts every transaction, skips what's already in the app, checks the total against the closing balance and remembers your corrections
+- **Quick add** - paste a bank SMS, or a screenshot of one, and the amount, date and shop are filled in for you to check
+- **Receipts** - take a photo and the total is read. The photo stays with the expense and in a gallery
+- **Recurring bills and income** - added by themselves every month, quarter or year
+- **Learns as you go** - a shop you've sorted once is sorted for you next time. One expense can also be split over several budgets
+
+### Save and plan
+
+- **Savings plan** - a share of every salary towards a target. It works out the amount, reminds you on the day, shows when you're behind and what would still get you there, and counts transfers to savings from your statement
+- **Savings goals** - anything else you're putting money aside for
+- **Accounts and debt** - net worth in one place, and a payoff planner for debt
+- **Bills and alerts** - reminders before a bill is due or a budget runs out
+
+### Private and dependable
+
+- **Your files stay with you** - statements and screenshots are read on your device and never uploaded. Only receipt photos you attach are stored
+- **Your rows only** - database rules stop any account from reading another's data
+- **Works offline** - your last data opens without a connection, and new expenses are sent when you're back online
+- **Yours to take or remove** - back up and restore everything as a file, or delete the account and all its data
+- **Light and dark** - follows your device, or choose one in Settings
 
 ---
 
